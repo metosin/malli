@@ -14,6 +14,11 @@ We use [Break Versioning][breakver]. The version numbers follow a `<major>.<mino
 
 Malli is in well matured [alpha](README.md#alpha).
 
+## UNRELEASED
+
+* Fixes:
+  * `mu/assoc` (and `mu/assoc-in`) use the given options when parsing the value, also for an already created schema, e.g. one from `mu/get` [#928](https://github.com/metosin/malli/issues/928)
+
 ## 0.20.4 (2026-11-30)
 
 * Fixes:

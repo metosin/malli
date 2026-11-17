@@ -17,7 +17,7 @@ Malli is in well matured [alpha](README.md#alpha).
 ## UNRELEASED
 
 * Fixes:
-  * `mu/assoc` (and `mu/assoc-in`) use the given options when parsing the value, also for an already created schema, e.g. one from `mu/get` [#928](https://github.com/metosin/malli/issues/928)
+  * `mu/assoc` and `mu/assoc-in` use the registry from the given options when parsing the value, also for an already created schema, e.g. one from `mu/get`. The schema's own registry is still used first, the given one as a fallback [#928](https://github.com/metosin/malli/issues/928)
 
 ## 0.20.4 (2026-11-30)
 

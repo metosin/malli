@@ -18,6 +18,7 @@ Malli is in well matured [alpha](README.md#alpha).
 
 * Fixes:
   * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:altn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+  * `malli.dot/transform` and `malli.plantuml/transform` work with schemas referenced via the `:registry` option, showing them as entities [#1060](https://github.com/metosin/malli/issues/1060)
 
 ## 0.20.4 (2026-11-30)
 

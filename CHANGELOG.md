@@ -14,12 +14,14 @@ We use [Break Versioning][breakver]. The version numbers follow a `<major>.<mino
 
 Malli is in well matured [alpha](README.md#alpha).
 
-## UNRELEASED
+## 0.20.4 (2026-11-30)
 
+* Fixes:
+  * Empty compiled interceptor chain no longer throws `ArityException` on decode/encode [#596](https://github.com/metosin/malli/issues/596), [#1325](https://github.com/metosin/malli/pull/1325)
 * Clear `::m/invalid-dispatch-property` error (with `malli.dev.pretty` hints) when a `:multi` `:dispatch` needs sci but sci is not available, e.g. `{:dispatch "type"}` [#918](https://github.com/metosin/malli/issues/918)
 * Improvements:
   * `malli.error/humanize` gives meaningful messages for `malli.experimental.time` schemas, including `:min` and `:max` [#1114](https://github.com/metosin/malli/issues/1114)
-  * Generated clj-kondo config has a stable order: namespaces, functions, arities and type sets are sorted, so the output no longer depends on function registration order
+  * Generated clj-kondo config has a stable order: namespaces, functions, arities and type sets are sorted, so the output no longer depends on function registration order [#1333](https://github.com/metosin/malli/pull/1333)
 
 ## 0.20.3 (2026-09-25)
 

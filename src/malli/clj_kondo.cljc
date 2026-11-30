@@ -22,11 +22,12 @@
   ;; clj-kondo only support sets of simple types (no "special operator")
   (if (= 1 (count (set values)))
     (first values)
-    (let [res (set (mapcat (fn [v] (cond (keyword? v) [v]
-                                         (= :keys (:op v)) (if (:nilable v) [:map :nil] [:map])
-                                         (set? v) v
-                                         :else [:any]))
-                           values))]
+    (let [res (into (sorted-set)
+                    (mapcat (fn [v] (cond (keyword? v) [v]
+                                          (= :keys (:op v)) (if (:nilable v) [:map :nil] [:map])
+                                          (set? v) v
+                                          :else [:any])))
+                    values)]
       (if (contains? res :any)
         :any
         res))))
@@ -238,13 +239,31 @@
    (let [-collect (fn [k] (or (nil? ns) (= k (symbol (str ns)))))]
      (for [[k vs] (m/function-schemas) :when (-collect k) [_ v] vs v (from v)] v))))
 
+(defn- -arity-sort-key [arity]
+  ;; fixed arities in numeric order, :varargs last
+  (if (number? arity) [0 arity] [1 arity]))
+
+(defn- -sorted-arities [arities]
+  (into (sorted-map-by #(compare (-arity-sort-key %1) (-arity-sort-key %2))) arities))
+
+(defn- -sorted-namespaces [namespaces]
+  (into (sorted-map)
+        (for [[ns fns] namespaces]
+          [ns (into (sorted-map)
+                    (for [[f config] fns]
+                      [f (update config :arities -sorted-arities)]))])))
+
 (defn linter-config [xs]
-  (reduce
-   (fn [acc {:keys [ns name arity] :as data}]
-     (assoc-in
-      acc [:linters :type-mismatch :namespaces ns name :arities arity]
-      (select-keys data [:args :ret :min-arity])))
-   {:linters {:unresolved-symbol {:exclude ['(malli.core/=>)]}}} xs))
+  (let [config (reduce
+                (fn [acc {:keys [ns name arity] :as data}]
+                  (assoc-in
+                   acc [:linters :type-mismatch :namespaces ns name :arities arity]
+                   (select-keys data [:args :ret :min-arity])))
+                {:linters {:unresolved-symbol {:exclude ['(malli.core/=>)]}}} xs)]
+    ;; sort for stable output, independent of function registration order
+    (cond-> config
+      (get-in config [:linters :type-mismatch :namespaces])
+      (update-in [:linters :type-mismatch :namespaces] -sorted-namespaces))))
 
 #?(:clj
    (defn emit!

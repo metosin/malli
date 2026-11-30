@@ -90,9 +90,11 @@
         ->arg (fn [[k t]] [:cat [:= k] (if (and references (qualified-keyword? k)) k t)])
         schema (cond-> [:map] closed-maps (conj {:closed true}) :always (into (map ->entry keys)))]
     (if (or rest sequential-maps)
-      [:orn [:map schema] [:args (-> (into [:alt] (map ->arg) keys)
-                                     (cond-> (not closed-maps) (conj [:cat [:not (into [:enum] (map first) keys)] :any]))
-                                     (cond->> :always (conj [:*]) (not rest) (conj [:schema])))]]
+      ;; a rest map is spliced into the arguments, so it needs a regex schema (:altn)
+      [(if rest :altn :orn)
+       [:map schema] [:args (-> (into [:alt] (map ->arg) keys)
+                                (cond-> (not closed-maps) (conj [:cat [:not (into [:enum] (map first) keys)] :any]))
+                                (cond->> :always (conj [:*]) (not rest) (conj [:schema])))]]
       schema)))
 
 (defn -transform [{{{k :key v :value} :arg schema :schema :as all} :values} options rest]

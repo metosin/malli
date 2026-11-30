@@ -42,6 +42,9 @@
   [{{inner :inner} :outer}]
   inner)
 
+;; keyword arguments (#1003)
+(mx/defn keyword-args [& {:keys [x]}] x)
+
 (def expectations
   [{:var #'f1
     :calls [[nil 1]
@@ -124,7 +127,16 @@
             [[{:outer {:not-inner 'foo}}] nil]]
     :instrumented [[[(list :outer [:not-inner])] ::throws]
                    [[{:outer {:inner "here"}}] "here"]
-                   [[{:outer {:not-inner 'foo}}] nil]]}])
+                   [[{:outer {:not-inner 'foo}}] nil]]}
+   {:var #'keyword-args
+    :calls [[nil nil]
+            [[:x 1] 1]
+            [[{:x 1}] 1]]
+    :instrumented [[nil nil]
+                   [[:x 1] 1]
+                   [[:x 1 :y 2] 1]
+                   [[{:x 1}] 1]
+                   [[:x] ::throws]]}])
 
 (defn -strument! [mode v]
   (with-out-str

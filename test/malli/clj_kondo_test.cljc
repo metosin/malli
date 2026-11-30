@@ -187,3 +187,20 @@
    (deftest fix-1276
      (testing "bytes? should be mapped to :array"
        (is (= :array (clj-kondo/transform bytes?))))))
+
+(deftest stable-output-order-test
+  (testing "namespaces, functions and arities are sorted regardless of input order"
+    (let [xs (concat (for [n (range 10) f (range 10)]
+                       {:ns (symbol (str "ns" n)), :name (symbol (str "f" f)), :arity 1, :args [:int], :ret :int})
+                     (for [a [:varargs 8 3 0 5 1 7 2 6 4]]
+                       {:ns 'ns5, :name 'g, :arity a, :args [:int], :ret :int}))
+          namespaces (get-in (clj-kondo/linter-config xs) [:linters :type-mismatch :namespaces])]
+      (is (= (sort (keys namespaces)) (keys namespaces)))
+      (is (= (concat (sort (map #(symbol (str "f" %)) (range 10))) ['g]) (keys (get namespaces 'ns5))))
+      (is (= [0 1 2 3 4 5 6 7 8 :varargs] (keys (get-in namespaces ['ns5 'g :arities]))))
+      (is (= (pr-str (clj-kondo/linter-config xs))
+             (pr-str (clj-kondo/linter-config (reverse xs)))))))
+  (testing "type sets are sorted"
+    (is (= [:boolean :double :int :keyword :string :symbol]
+           (seq (clj-kondo/transform [:or :string :int :keyword :double :boolean :symbol]))))
+    (is (= [:int :nil :string] (seq (clj-kondo/transform [:maybe [:or :string :int]]))))))

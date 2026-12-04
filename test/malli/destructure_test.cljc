@@ -140,7 +140,7 @@
     :options {::md/sequential-maps false} ;; no effect here
     :schema [:cat
              :any
-             [:orn
+             [:altn
               [:map [:map
                      [:b {:optional true} :any]
                      ["c" {:optional true} :any]
@@ -161,7 +161,7 @@
     :schema [:cat
              [:maybe
               [:cat
-               [:orn
+               [:altn
                 [:map [:map
                        [:a {:optional true} :any]
                        [:b {:optional true} :any]]]
@@ -169,7 +169,7 @@
                             [:cat [:= :a] :any]
                             [:cat [:= :b] :any]
                             [:cat [:not [:enum :a :b]] :any]]]]]]]
-             [:orn
+             [:altn
               [:map [:map
                      [:a {:optional true} :any]
                      [:b {:optional true} :any]]]
@@ -350,6 +350,21 @@
 
     (testing "schematized clojure"
       (test-all schematized-expectations))))
+
+(deftest rest-keyword-arguments-test
+  (testing "keyword arguments in a rest position are spliced into the arguments (#1003)"
+    (let [schema (:schema (md/parse '[& {:keys [x]}]))]
+      (is (m/validate schema []))
+      (is (m/validate schema [:x 1]))
+      (is (m/validate schema [:x 1 :y 2]))
+      (is (m/validate schema [{:x 1}]))
+      ;; Clojure accepts (f :x) and binds x to nil, but a dangling key is rejected on purpose
+      (is (not (m/validate schema [:x]))))
+    (let [schema (:schema (md/parse '[a & {:keys [x]}]))]
+      (is (m/validate schema [1]))
+      (is (m/validate schema [1 :x 2]))
+      (is (m/validate schema [1 {:x 2}]))
+      (is (not (m/validate schema []))))))
 
 (deftest binding-schema
   (is (m/form md/Binding)))

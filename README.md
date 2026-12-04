@@ -2595,25 +2595,37 @@ A more complete example:
 ;;              [:* :any]]]
 ;;     [:altn
 ;;      [:map
-;;       [:map
-;;        [:d {:optional true} :any]
-;;        [:e {:optional true} :any]
-;;        [:demo/f {:optional true}]
-;;        [:demo/g {:optional true}]
-;;        [:h {:optional true} [:maybe [:cat
-;;                                      [:? :any]
-;;                                      [:* :any]]]]]]
+;;       [:maybe
+;;        [:map
+;;         [:d {:optional true} :any]
+;;         [:e {:optional true} :any]
+;;         [:demo/f {:optional true}]
+;;         [:demo/g {:optional true}]
+;;         [:h {:optional true} [:maybe [:cat
+;;                                       [:? :any]
+;;                                       [:* :any]]]]]]]
 ;;      [:args
-;;       [:*
-;;        [:alt
-;;         [:cat [:= :d] :any]
-;;         [:cat [:= :e] :any]
-;;         [:cat [:= :demo/f] :demo/f]
-;;         [:cat [:= :demo/g] :demo/g]
-;;         [:cat [:= :h] [:maybe [:cat
-;;                                [:? :any]
-;;                                [:* :any]]]]
-;;         [:cat [:not [:enum :d :e :demo/f :demo/g :h]] :any]]]]]]
+;;       [:cat
+;;        [:*
+;;         [:alt
+;;          [:cat [:= :d] :any]
+;;          [:cat [:= :e] :any]
+;;          [:cat [:= :demo/f] :demo/f]
+;;          [:cat [:= :demo/g] :demo/g]
+;;          [:cat [:= :h] [:maybe [:cat
+;;                                 [:? :any]
+;;                                 [:* :any]]]]
+;;          [:cat [:not [:enum :d :e :demo/f :demo/g :h]] :any]]]
+;;        [:?
+;;         [:maybe
+;;          [:map
+;;           [:d {:optional true} :any]
+;;           [:e {:optional true} :any]
+;;           [:demo/f {:optional true}]
+;;           [:demo/g {:optional true}]
+;;           [:h {:optional true} [:maybe [:cat
+;;                                         [:? :any]
+;;                                         [:* :any]]]]]]]]]]]
 ```
 
 ## Parsing values

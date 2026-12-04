@@ -141,20 +141,27 @@
     :schema [:cat
              :any
              [:altn
-              [:map [:map
-                     [:b {:optional true} :any]
-                     ["c" {:optional true} :any]
-                     ['d {:optional true} :any]
-                     [:demo/e {:optional true}]
-                     ['demo/f {:optional true} :any]]]
-              [:args [:*
-                      [:alt
-                       [:cat [:= :b] :any]
-                       [:cat [:= "c"] :any]
-                       [:cat [:= 'd] :any]
-                       [:cat [:= :demo/e] :demo/e]
-                       [:cat [:= 'demo/f] :any]
-                       [:cat [:not [:enum :b "c" 'd :demo/e 'demo/f]] :any]]]]]]}
+              [:map [:maybe [:map
+                             [:b {:optional true} :any]
+                             ["c" {:optional true} :any]
+                             ['d {:optional true} :any]
+                             [:demo/e {:optional true}]
+                             ['demo/f {:optional true} :any]]]]
+              [:args [:cat
+                      [:*
+                       [:alt
+                        [:cat [:= :b] :any]
+                        [:cat [:= "c"] :any]
+                        [:cat [:= 'd] :any]
+                        [:cat [:= :demo/e] :demo/e]
+                        [:cat [:= 'demo/f] :any]
+                        [:cat [:not [:enum :b "c" 'd :demo/e 'demo/f]] :any]]]
+                      [:? [:maybe [:map
+                                   [:b {:optional true} :any]
+                                   ["c" {:optional true} :any]
+                                   ['d {:optional true} :any]
+                                   [:demo/e {:optional true}]
+                                   ['demo/f {:optional true} :any]]]]]]]]}
    {:name "Nested Keyword argument"
     :bind '[[& {:keys [a b] :as opts}]
             & {:keys [a b] :as opts}]
@@ -162,21 +169,29 @@
              [:maybe
               [:cat
                [:altn
-                [:map [:map
-                       [:a {:optional true} :any]
-                       [:b {:optional true} :any]]]
-                [:args [:* [:alt
-                            [:cat [:= :a] :any]
-                            [:cat [:= :b] :any]
-                            [:cat [:not [:enum :a :b]] :any]]]]]]]
+                [:map [:maybe [:map
+                               [:a {:optional true} :any]
+                               [:b {:optional true} :any]]]]
+                [:args [:cat
+                        [:* [:alt
+                             [:cat [:= :a] :any]
+                             [:cat [:= :b] :any]
+                             [:cat [:not [:enum :a :b]] :any]]]
+                        [:? [:maybe [:map
+                                     [:a {:optional true} :any]
+                                     [:b {:optional true} :any]]]]]]]]]
              [:altn
-              [:map [:map
-                     [:a {:optional true} :any]
-                     [:b {:optional true} :any]]]
-              [:args [:* [:alt
-                          [:cat [:= :a] :any]
-                          [:cat [:= :b] :any]
-                          [:cat [:not [:enum :a :b]] :any]]]]]]}
+              [:map [:maybe [:map
+                             [:a {:optional true} :any]
+                             [:b {:optional true} :any]]]]
+              [:args [:cat
+                      [:* [:alt
+                           [:cat [:= :a] :any]
+                           [:cat [:= :b] :any]
+                           [:cat [:not [:enum :a :b]] :any]]]
+                      [:? [:maybe [:map
+                                   [:a {:optional true} :any]
+                                   [:b {:optional true} :any]]]]]]]]}
    {:name "Nest right-to-left map syntax"
     :bind '[{{inner :inner} :outer}]
     :schema [:cat
@@ -358,12 +373,19 @@
       (is (m/validate schema [:x 1]))
       (is (m/validate schema [:x 1 :y 2]))
       (is (m/validate schema [{:x 1}]))
+      (testing "like Clojure 1.11, a single nil, and a map or nil after keyword arguments"
+        (is (m/validate schema [nil]))
+        (is (m/validate schema [:x 1 {:y 2}]))
+        (is (m/validate schema [:x 1 nil]))
+        (is (not (m/validate schema [:x 1 :y]))))
       ;; Clojure accepts (f :x) and binds x to nil, but a dangling key is rejected on purpose
       (is (not (m/validate schema [:x]))))
     (let [schema (:schema (md/parse '[a & {:keys [x]}]))]
       (is (m/validate schema [1]))
       (is (m/validate schema [1 :x 2]))
       (is (m/validate schema [1 {:x 2}]))
+      (is (m/validate schema [1 nil]))
+      (is (m/validate schema [1 :x 2 {:y 3}]))
       (is (not (m/validate schema []))))))
 
 (deftest binding-schema

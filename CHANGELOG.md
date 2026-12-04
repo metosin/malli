@@ -14,6 +14,11 @@ We use [Break Versioning][breakver]. The version numbers follow a `<major>.<mino
 
 Malli is in well matured [alpha](README.md#alpha).
 
+## UNRELEASED
+
+* Fixes:
+  * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:altn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+
 ## 0.20.4 (2026-11-30)
 
 * Fixes:

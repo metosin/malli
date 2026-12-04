@@ -2593,7 +2593,7 @@ A more complete example:
 ;;              [:? :any]
 ;;              [:? :any]
 ;;              [:* :any]]]
-;;     [:orn
+;;     [:altn
 ;;      [:map
 ;;       [:map
 ;;        [:d {:optional true} :any]

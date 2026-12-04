@@ -136,6 +136,7 @@
                    [[:x 1] 1]
                    [[:x 1 :y 2] 1]
                    [[{:x 1}] 1]
+                   ;; a dangling key is rejected on purpose, although Clojure accepts it
                    [[:x] ::throws]]}])
 
 (defn -strument! [mode v]

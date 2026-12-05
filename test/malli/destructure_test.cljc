@@ -140,13 +140,7 @@
     :options {::md/sequential-maps false} ;; no effect here
     :schema [:cat
              :any
-             [:altn
-              [:map [:map
-                     [:b {:optional true} :any]
-                     ["c" {:optional true} :any]
-                     ['d {:optional true} :any]
-                     [:demo/e {:optional true}]
-                     ['demo/f {:optional true} :any]]]
+             [:catn
               [:args [:*
                       [:alt
                        [:cat [:= :b] :any]
@@ -154,29 +148,35 @@
                        [:cat [:= 'd] :any]
                        [:cat [:= :demo/e] :demo/e]
                        [:cat [:= 'demo/f] :any]
-                       [:cat [:not [:enum :b "c" 'd :demo/e 'demo/f]] :any]]]]]]}
+                       [:cat [:not [:enum :b "c" 'd :demo/e 'demo/f]] :any]]]]
+              [:map [:? [:orn [:map [:map
+                                     [:b {:optional true} :any]
+                                     ["c" {:optional true} :any]
+                                     ['d {:optional true} :any]
+                                     [:demo/e {:optional true}]
+                                     ['demo/f {:optional true} :any]]] [:nil :nil]]]]]]}
    {:name "Nested Keyword argument"
     :bind '[[& {:keys [a b] :as opts}]
             & {:keys [a b] :as opts}]
     :schema [:cat
              [:maybe
               [:cat
-               [:altn
-                [:map [:map
-                       [:a {:optional true} :any]
-                       [:b {:optional true} :any]]]
+               [:catn
                 [:args [:* [:alt
                             [:cat [:= :a] :any]
                             [:cat [:= :b] :any]
-                            [:cat [:not [:enum :a :b]] :any]]]]]]]
-             [:altn
-              [:map [:map
-                     [:a {:optional true} :any]
-                     [:b {:optional true} :any]]]
+                            [:cat [:not [:enum :a :b]] :any]]]]
+                [:map [:? [:orn [:map [:map
+                                       [:a {:optional true} :any]
+                                       [:b {:optional true} :any]]] [:nil :nil]]]]]]]
+             [:catn
               [:args [:* [:alt
                           [:cat [:= :a] :any]
                           [:cat [:= :b] :any]
-                          [:cat [:not [:enum :a :b]] :any]]]]]]}
+                          [:cat [:not [:enum :a :b]] :any]]]]
+              [:map [:? [:orn [:map [:map
+                                     [:a {:optional true} :any]
+                                     [:b {:optional true} :any]]] [:nil :nil]]]]]]}
    {:name "Nest right-to-left map syntax"
     :bind '[{{inner :inner} :outer}]
     :schema [:cat
@@ -358,13 +358,26 @@
       (is (m/validate schema [:x 1]))
       (is (m/validate schema [:x 1 :y 2]))
       (is (m/validate schema [{:x 1}]))
+      (testing "like Clojure 1.11, a single nil, and a map or nil after keyword arguments"
+        (is (m/validate schema [nil]))
+        (is (m/validate schema [:x 1 {:y 2}]))
+        (is (m/validate schema [:x 1 nil]))
+        (is (not (m/validate schema [:x 1 :y]))))
       ;; Clojure accepts (f :x) and binds x to nil, but a dangling key is rejected on purpose
       (is (not (m/validate schema [:x]))))
     (let [schema (:schema (md/parse '[a & {:keys [x]}]))]
       (is (m/validate schema [1]))
       (is (m/validate schema [1 :x 2]))
       (is (m/validate schema [1 {:x 2}]))
-      (is (not (m/validate schema []))))))
+      (is (m/validate schema [1 nil]))
+      (is (m/validate schema [1 :x 2 {:y 3}]))
+      (is (not (m/validate schema [])))))
+  (testing "parse and unparse round-trip, a trailing nil and no trailing map stay distinct"
+    (doseq [[bind inputs] {'[& {:keys [x]}] [[] [nil] [:x 1] [:x 1 nil] [:x 1 {:y 2}] [{:x 1}]]
+                           '[a & {:keys [x]}] [[1] [1 nil] [1 :x 2] [1 :x 2 nil] [1 :x 2 {:y 3}]]}
+            :let [schema (:schema (md/parse bind))]
+            input inputs]
+      (is (= input (m/unparse schema (m/parse schema input))) (pr-str bind input)))))
 
 (deftest binding-schema
   (is (m/form md/Binding)))

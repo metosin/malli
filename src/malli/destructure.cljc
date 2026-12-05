@@ -90,11 +90,16 @@
         ->arg (fn [[k t]] [:cat [:= k] (if (and references (qualified-keyword? k)) k t)])
         schema (cond-> [:map] closed-maps (conj {:closed true}) :always (into (map ->entry keys)))]
     (if (or rest sequential-maps)
-      ;; a rest map is spliced into the arguments, so it needs a regex schema (:altn)
-      [(if rest :altn :orn)
-       [:map schema] [:args (-> (into [:alt] (map ->arg) keys)
-                                (cond-> (not closed-maps) (conj [:cat [:not (into [:enum] (map first) keys)] :any]))
-                                (cond->> :always (conj [:*]) (not rest) (conj [:schema])))]]
+      (let [args (-> (into [:alt] (map ->arg) keys)
+                     (cond-> (not closed-maps) (conj [:cat [:not (into [:enum] (map first) keys)] :any]))
+                     (cond->> :always (conj [:*])))]
+        (if rest
+          ;; a rest map is spliced into the arguments, so it needs a regex schema (:catn).
+          ;; Like Clojure 1.11, keyword arguments can be followed by a map or nil, and a single
+          ;; map or nil is the case with no keyword arguments. nil has its own tag, so that a
+          ;; trailing nil and no trailing map parse differently and unparse round-trips.
+          [:catn [:args args] [:map [:? [:orn [:map schema] [:nil :nil]]]]]
+          [:orn [:map schema] [:args [:schema args]]]))
       schema)))
 
 (defn -transform [{{{k :key v :value} :arg schema :schema :as all} :values} options rest]

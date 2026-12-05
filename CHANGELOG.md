@@ -17,7 +17,8 @@ Malli is in well matured [alpha](README.md#alpha).
 ## UNRELEASED
 
 * Fixes:
-  * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:altn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+  * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+  * Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)
 
 ## 0.20.4 (2026-11-30)
 

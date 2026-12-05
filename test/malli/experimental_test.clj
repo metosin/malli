@@ -136,6 +136,9 @@
                    [[:x 1] 1]
                    [[:x 1 :y 2] 1]
                    [[{:x 1}] 1]
+                   [[nil] nil]
+                   [[:y 2 {:x 1}] 1]
+                   [[:x 1 nil] 1]
                    ;; a dangling key is rejected on purpose, although Clojure accepts it
                    [[:x] ::throws]]}])
 

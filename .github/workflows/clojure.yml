@@ -11,6 +11,21 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: clj-kondo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup clj-kondo
+        uses: DeLaGuardo/setup-clojure@13.7.0
+        with:
+          clj-kondo: 2026.10.26
+      - name: Lint
+        # errors only for now, src + test still have a warning backlog
+        run: clj-kondo --lint src test --fail-level error
+
   build-clj:
     strategy:
       matrix:

@@ -221,7 +221,7 @@
       (is (= 'int? (m/form schema)))))
 
   (testing "empty? does not throw in validation"
-    (is (thrown? #?(:clj Exception, :cljs js/Error) (empty? 1)))
+    (is (thrown? #?(:clj Exception, :cljs js/Error) #_{:clj-kondo/ignore [:type-mismatch]} (empty? 1)))
     (is (false? (m/validate empty? 1))))
 
   (testing "composite schemas"

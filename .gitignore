@@ -12,7 +12,8 @@ classes
 /demo
 /demosci
 /target
-.clj-kondo
+.clj-kondo/*
+!.clj-kondo/config.edn
 .clerk
 .shadow-cljs
 public/*

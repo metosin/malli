@@ -1,0 +1,10 @@
+{;; lint malli's own sources with the config malli exports to its users
+ ;; (`mx/defn` as `schema.core/defn`, `m/=>`)
+ :config-paths ["../resources/clj-kondo/clj-kondo.exports/metosin/malli"]
+ :config-in-ns
+ {;; these call instrumented functions with wrong arguments on purpose
+  malli.instrument-test {:linters {:type-mismatch {:level :off}}}
+  malli.instrument.cljs-test {:linters {:type-mismatch {:level :off}}}
+  malli.demo {:linters {:type-mismatch {:level :off}}}
+  ;; same, seen once `malli.dev/start!` in the tests has emitted types into .clj-kondo/imports
+  malli.experimental.always-test {:linters {:type-mismatch {:level :off}}}}}

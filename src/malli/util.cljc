@@ -333,7 +333,10 @@
   Key can also be a vector of [key props override?] if you want to set properties for the key-value pair.
   The boolean override? decides if existing props for the key are to be overwritten. Defaults to true.
 
-  If key is a vector, use [key] to avoid a conflict with the aforementioned feature."
+  If key is a vector, use [key] to avoid a conflict with the aforementioned feature.
+
+  The optional options map contains standard Malli schema options and is used when
+  coercing ?schema with [[malli.core/schema]]; it does not set properties on key."
   ([?schema key value]
    (assoc ?schema key value nil))
   ([?schema key value options]

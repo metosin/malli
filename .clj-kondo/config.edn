@@ -5,4 +5,6 @@
  {;; these call instrumented functions with wrong arguments on purpose
   malli.instrument-test {:linters {:type-mismatch {:level :off}}}
   malli.instrument.cljs-test {:linters {:type-mismatch {:level :off}}}
-  malli.demo {:linters {:type-mismatch {:level :off}}}}}
+  malli.demo {:linters {:type-mismatch {:level :off}}}
+  ;; same, seen once `malli.dev/start!` in the tests has emitted types into .clj-kondo/imports
+  malli.experimental.always-test {:linters {:type-mismatch {:level :off}}}}}

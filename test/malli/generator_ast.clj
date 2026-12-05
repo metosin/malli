@@ -28,7 +28,7 @@
         (or (-> g meta ::mg/generator-ast)
             g)))
     ;; `generator` is defined by the `eval` above
-    (#_:clj-kondo/ignore generator ?schema (assoc options ::mg/generator-ast true)))))
+    (#_{:clj-kondo/ignore [:unresolved-symbol]} generator ?schema (assoc options ::mg/generator-ast true)))))
 
 (defn- qualify-in-ns [q]
   {:pre [(qualified-symbol? q)]}

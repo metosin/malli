@@ -94,10 +94,11 @@
                      (cond-> (not closed-maps) (conj [:cat [:not (into [:enum] (map first) keys)] :any]))
                      (cond->> :always (conj [:*])))]
         (if rest
-          ;; a rest map is spliced into the arguments, so it needs a regex schema (:altn).
-          ;; Like Clojure 1.11, it accepts a single map or nil, or keyword arguments followed by one
-          (let [trailing [:maybe schema]]
-            [:altn [:map trailing] [:args [:cat args [:? trailing]]]])
+          ;; a rest map is spliced into the arguments, so it needs a regex schema (:catn).
+          ;; Like Clojure 1.11, keyword arguments can be followed by a map or nil, and a single
+          ;; map or nil is the case with no keyword arguments. nil has its own tag, so that a
+          ;; trailing nil and no trailing map parse differently and unparse round-trips.
+          [:catn [:args args] [:map [:? [:orn [:map schema] [:nil :nil]]]]]
           [:orn [:map schema] [:args [:schema args]]]))
       schema)))
 

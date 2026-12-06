@@ -239,14 +239,21 @@
 (defmethod accept :map [n schema children o] (-map n schema children o))
 
 (defn -descriptor-walker [schema _ children options]
-  (let [p (merge (m/type-properties schema) (m/properties schema))]
-    (or (get p :description)
-        (if (satisfies? Descriptor schema)
-          (-accept schema children options)
-          (accept (m/type schema) schema children options)))))
+  (if (satisfies? Descriptor schema)
+    (-accept schema children options)
+    (accept (m/type schema) schema children options)))
 
 (defn -describe [?schema options]
-  (m/walk ?schema -descriptor-walker options))
+  (m/-inner
+   ;; Like m/walk, but a schema with :description short-circuits without walking
+   ;; its children.
+   (reify m/Walker
+     (-accept [_ s _ _] s)
+     (-inner [this s p options] (or (get (m/properties s) :description)
+                                    (get (m/type-properties s) :description)
+                                    (m/-walk s this p options)))
+     (-outer [_ s p c options] (-descriptor-walker s p c options)))
+   (m/schema ?schema options) [] options))
 
 ;;
 ;; public api

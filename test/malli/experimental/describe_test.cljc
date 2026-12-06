@@ -1,5 +1,6 @@
 (ns malli.experimental.describe-test
   (:require [clojure.test :refer [deftest is testing]]
+            [malli.core :as m]
             [malli.experimental.describe :as med]))
 
 (deftest descriptor-test
@@ -103,3 +104,20 @@
            (med/describe [:repeat {:max 7} int?])))
     (is (= "repeat <integer> at least 1 time, up to 7 times"
            (med/describe [:repeat {:min 1 :max 7} int?])))))
+
+(deftest description-short-circuits-test
+  (let [calls (atom 0)
+        leaf (m/schema (m/-simple-schema {:type ::unknown, :pred any?}))
+        nested (reduce (fn [s _] [:vector s]) leaf (range 10))
+        options {:missing-fn (fn [_ _ _] (swap! calls inc) "leaf")}]
+    (testing "children of a described schema are not described"
+      (is (= "map where {:a -> <entry>, :b -> <vec>}"
+             (med/describe [:map
+                            [:a {:description "entry"} nested]
+                            [:b [:vector {:description "vec"} nested]]]
+                           options)))
+      (is (= "top" (med/describe [:vector {:description "top"} nested] options)))
+      (is (zero? @calls)))
+    (testing "undescribed children are still described"
+      (is (= "vector of leaf" (med/describe [:vector leaf] options)))
+      (is (= 1 @calls)))))

@@ -111,7 +111,8 @@
       (= min ##Inf) (gen/return ##Inf)
       (= max ##-Inf) (gen/return ##-Inf)
       (and min (= min max)) (gen/return min)
-      ;; gen/double* never generates (- max-double), the only finite double <= it
+      ;; gen/double* never generates (- max-double) (its largest block ends one ulp short),
+      ;; so its such-that can't find the only finite double <= it
       (= max (- max-double)) (gen/return max)
       :else (gen/double* (assoc (into double-default opts) :min min :max max)))))
 
@@ -127,7 +128,7 @@
   [x options]
   (let [x (double x)]
     (cond
-      (or (not= x x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
+      (or (-NaN? x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
       (= x ##-Inf) (gen-double {} options)
       :else (gen-double {:min (-next-up x)} options))))
 

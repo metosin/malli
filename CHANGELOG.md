@@ -19,7 +19,9 @@ Malli is in well matured [alpha](README.md#alpha).
 * Fixes:
   * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
   * Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)
-  * Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds: `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (and `##-Inf` likewise), `##NaN` bounds and empty ranges like `{:min 2 :max 1}` throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `{:max (- Double/MAX_VALUE)}` generates [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128)
+  * Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128):
+    * `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (`##-Inf` likewise), and `{:max (- Double/MAX_VALUE)}` generates
+    * `##NaN` bounds and empty ranges like `{:min 2 :max 1}` are unsatisfiable: they throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `:or` skips them
 * Performance improvements:
   * Faster `malli.instrument/collect!` (and so `malli.dev/start!`) with many namespaces [#1295](https://github.com/metosin/malli/pull/1295)
 

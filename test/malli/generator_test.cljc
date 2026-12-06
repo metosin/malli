@@ -1194,7 +1194,13 @@
           (is (not-any? (m/validator schema) [##-Inf (- max-double) -1.0 0.0 1.0 1.5 max-double ##Inf]))
           (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
                                 #":malli\.generator/unsatisfiable-schema"
-                                (mg/generate schema {:seed 0}))))))))
+                                (mg/generate schema {:seed 0}))))))
+    (testing "unsatisfiable :gen/min and :gen/max"
+      (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
+                            #":malli\.generator/unsatisfiable-schema"
+                            (mg/generate [:double {:gen/min 2 :gen/max 1}] {:seed 0}))))
+    (testing "unsatisfiable bounds are skipped by :or"
+      (is (every? int? (mg/sample [:or [:double {:min 2 :max 1}] [:>= ##NaN] :int] {:seed 0}))))))
 
 (deftest empty?-generator-test
   (is (every? empty? (mg/sample empty?))))

@@ -11,7 +11,8 @@
             [malli.registry :as mr]
             [malli.transform :as mt]
             [malli.util :as mu]
-            #?(:clj [malli.test-macros :refer [when-env]]))
+            #?(:clj [malli.test-macros :refer [when-env]]
+               :cljr [malli.test-macros :refer [when-env]]))
   #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])
      :default (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))))
 
@@ -73,7 +74,7 @@
    :tuple
    [:fn {:gen/schema :any} #'any?]
    [:= 42] [:enum 42] [:not= 42] [:< 5] [:> 5] [:<= 5] [:>= 5]
-   #?@(:cljs [] :default [[:re #""]]) ;; no generator in cljs
+   #?@(:cljs [] :cljr [] :default [[:re #""]]) ;; no generator in cljs or ClojureCLR
    :nil
    :qualified-symbol
    :uuid
@@ -307,5 +308,7 @@
   (doseq [s (map m/schema infinite-parsers)]
     (is (m/parser s))
     (is (m/unparser s))
-    (is (try (:simple-parser (m/-parser-info s nil))
-             (catch #?(:bb Throwable :clj StackOverflowError :cljs js/Error) _ true)))))
+    ;; a stack overflow can't be caught on .NET, it ends the process
+    #?(:cljr nil
+       :default (is (try (:simple-parser (m/-parser-info s nil))
+                         (catch #?(:bb Throwable :clj StackOverflowError :cljs js/Error) _ true))))))

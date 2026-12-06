@@ -21,8 +21,9 @@
 
 (deftest generator-test
   (doseq [[?schema _ ?fn] json-schema-test/expectations
-          ;; cljs doesn't have a regex generator :(
-          #?@(:cljs [:when (not= (m/type ?schema) :re)])
+          ;; cljs and ClojureCLR don't have a regex generator :(
+          #?@(:cljs [:when (not= (m/type ?schema) :re)]
+              :cljr [:when (not= (m/type ?schema) :re)])
           :let [f (if ?fn #(%) identity)]]
     (testing (m/form ?schema)
       (testing "generate"
@@ -1136,7 +1137,7 @@
     (is (seq v))))
 
 (deftest comparator-generator-test
-  (doseq [x [0 5 1e16 1e300 #?(:clj Double/MAX_VALUE :cljs js/Number.MAX_VALUE) ##-Inf]
+  (doseq [x [0 5 1e16 1e300 #?(:clj Double/MAX_VALUE :cljr Double/MaxValue :cljs js/Number.MAX_VALUE) ##-Inf]
           [op x] [[:> x] [:< (- x)]]
           :let [schema [op x]]]
     (testing schema
@@ -1146,7 +1147,7 @@
     (is (thrown? #?(:cljs js/Error, :default Exception) (mg/generate [:> ##Inf])))))
 
 (deftest double-bounds-generator-test
-  (let [max-double #?(:clj Double/MAX_VALUE :cljs js/Number.MAX_VALUE)]
+  (let [max-double #?(:clj Double/MAX_VALUE :cljr Double/MaxValue :cljs js/Number.MAX_VALUE)]
     (testing "infinite and extreme bounds"
       (doseq [[schema expected]
               [;; #1133
@@ -1189,11 +1190,11 @@
                       [:float {:min ##NaN}]]]
         (testing (pr-str schema)
           (is (not-any? (m/validator schema) [##-Inf (- max-double) -1.0 0.0 1.0 1.5 max-double ##Inf]))
-          (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
+          (is (thrown-with-msg? #?(:cljs js/Error, :default Exception)
                                 #":malli\.generator/unsatisfiable-schema"
                                 (mg/generate schema {:seed 0}))))))
     (testing "unsatisfiable :gen/min and :gen/max"
-      (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
+      (is (thrown-with-msg? #?(:cljs js/Error, :default Exception)
                             #":malli\.generator/unsatisfiable-schema"
                             (mg/generate [:double {:gen/min 2 :gen/max 1}] {:seed 0}))))
     (testing "unsatisfiable bounds are skipped by :or"

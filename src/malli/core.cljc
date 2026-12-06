@@ -13,7 +13,8 @@
   #?(:clj (:import #?(:bb  (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector PersistentArrayMap)
                       :clj (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector LazilyPersistentVector PersistentArrayMap))
                    (java.util.concurrent.atomic AtomicReference)
-                   (java.util.regex Pattern))))
+                   (java.util.regex Pattern))
+     :cljr (:import (System.Text.RegularExpressions Regex))))
 
 (declare schema schema? into-schema into-schema? type eval default-registry
          -simple-schema -val-schema -ref-schema -schema-schema -registry
@@ -158,6 +159,8 @@
 
 #?(:clj (defmethod print-method ::into-schema [v ^java.io.Writer w] (.write w (str "#IntoSchema {:type " (pr-str (-type ^IntoSchema v)) "}"))))
 #?(:clj (defmethod print-method ::schema [v ^java.io.Writer w] (.write w (pr-str (-form ^Schema v)))))
+#?(:cljr (defmethod print-method ::into-schema [v ^System.IO.TextWriter w] (.Write w (str "#IntoSchema {:type " (pr-str (-type ^IntoSchema v)) "}"))))
+#?(:cljr (defmethod print-method ::schema [v ^System.IO.TextWriter w] (.Write w (pr-str (-form ^Schema v)))))
 #?(:cljs (defn -pr-writer-into-schema [obj writer opts]
            (-write writer "#IntoSchema ")
            (-pr-writer {:type (-type ^IntoSchema obj)} writer opts)))
@@ -559,6 +562,7 @@
                                                (-fail! ::duplicate-keys {:arr arr})) m)))
           (-arange [^objects arr to]
            #?(:clj (let [-arr (object-array to)] (System/arraycopy arr 0 -arr 0 to) -arr)
+              :cljr (let [-arr (object-array to)] (Array/Copy arr -arr (int to)) -arr)
               :cljs (.slice arr 0 to)))]
     (let [{:keys [naked-keys lazy-refs]} props
           ca (object-array children)
@@ -1476,6 +1480,7 @@
       #?(:clj  (instance? CharSequence x)
          :default (string? x))
       #?(:clj  (.isArray (class x))
+         :cljr (.IsArray (class x))
          :cljs (identical? js/Array (c/type x)))))
 
 (defn -collection-schema [props]
@@ -2948,6 +2953,7 @@
 
 (defn class-schemas []
   {#?(:clj  Pattern,
+      :cljr Regex,
       ;; closure will complain if you reference the global RegExp object.
       :cljs (c/type #"")) (-re-schema true)})
 
@@ -3107,10 +3113,11 @@
   ([ns name ?schema data key f]
    (try
      (swap! -function-schemas* assoc-in [key ns name] (merge data {:schema (f ?schema), :ns ns, :name name}))
-     (catch #?(:clj Throwable :cljs :default) ex
+     (catch #?(:clj Throwable, :cljr Exception, :cljs :default) ex
        (-fail! ::register-function-schema {:ns ns, :name name, :schema ?schema, :data data, :key key, :exception ex})))))
 
-#?(:clj
+#?(:cljs nil
+   :default
    (defmacro => [given-sym value]
      (let [cljs-resolve (when (:ns &env) (ns-resolve 'cljs.analyzer.api 'resolve))
            cljs-resolve-symbols (fn [env d]

@@ -3,10 +3,12 @@
   #?(:clj (:import (java.util HashMap Map))))
 
 #?(:cljs (goog-define mode "default")
-   :clj  (def mode (or (System/getProperty "malli.registry/mode") "default")))
+   :clj  (def mode (or (System/getProperty "malli.registry/mode") "default"))
+   :cljr (def mode (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_MODE") "default")))
 
 #?(:cljs (goog-define type "default")
-   :clj  (def type (or (System/getProperty "malli.registry/type") "default")))
+   :clj  (def type (or (System/getProperty "malli.registry/type") "default"))
+   :cljr (def type (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_TYPE") "default")))
 
 (defprotocol Registry
   (-schema [this type] "returns the schema from a registry")
@@ -18,7 +20,7 @@
   (let [fm #?(:clj (doto (HashMap. 1024 0.25) (.putAll ^Map m)), :default m)]
     (reify
       Registry
-      (-schema [_ type] (.get fm type))
+      (-schema [_ type] #?(:cljr (get fm type), :default (.get fm type)))
       (-schemas [_] m))))
 
 (defn simple-registry [m]

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs the ClojureCLR tests. Needs the .NET SDK and the Clojure.Main tool:
+#   dotnet tool install --global Clojure.Main --version 1.12.6
+
+set -eo pipefail
+
+cd "$(dirname "$0")/.."
+
+DEPS=.cljr-deps
+mkdir -p "$DEPS"
+
+# ClojureCLR ports of the test dependencies: name, repo, tag, commit
+dep() {
+	local name=$1 repo=$2 tag=$3 sha=$4
+	if [ ! -d "$DEPS/$name" ]; then
+		git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "https://github.com/$repo.git" "$DEPS/$name"
+	fi
+	local actual
+	actual=$(git -C "$DEPS/$name" rev-parse HEAD)
+	if [ "$actual" != "$sha" ]; then
+		echo "$name: expected $sha at $tag, got $actual" >&2
+		exit 1
+	fi
+}
+
+dep clr.test.check clojure/clr.test.check v1.1.4 d21dfc3df565594fecbcfe3516925934ecd03d9d
+dep clr.tools.reader clojure/clr.tools.reader v1.5.2 1a7a8e95d24e8a10bc518617d7710ab361c18907
+dep edamame borkdude/edamame v1.6.44 40c0611bbca3f905674ba71b2aa887ea95e48236
+
+# the TEST_SCI tests need SCI, which ClojureCLR doesn't have
+unset TEST_SCI
+
+export CLOJURE_LOAD_PATH="src:test:$DEPS/clr.test.check/src/main/clojure:$DEPS/clr.tools.reader/src/main/clojure:$DEPS/edamame/src"
+
+# dotnet global tools live in ~/.dotnet/tools, which isn't always on PATH
+CLOJURE_MAIN=$(command -v Clojure.Main || echo "$HOME/.dotnet/tools/Clojure.Main")
+
+echo 'Running ClojureCLR tests'
+"$CLOJURE_MAIN" -e "(require 'cljr-test-runner) (cljr-test-runner/run-tests)"

@@ -10,7 +10,7 @@
    [:keyword [:kikka :kukka]]
    [:qualified-keyword [::kikka ::kukka]]
    [:uuid [(random-uuid)]]
-   [inst? [#?(:clj (Date.) :cljs (js/Date.))]]
+   [inst? [#?(:clj (Date.) :cljr DateTime/UtcNow :cljs (js/Date.))]]
    [:any []]
 
    [[:vector :keyword] [[:kikka] [:kukka :kakka]]]

@@ -98,6 +98,7 @@
   "Smallest double greater than the finite double x, or ##Inf if there is none."
   [x]
   #?(:clj  (Math/nextUp (double x))
+     :cljr (Math/BitIncrement (double x))
      ;; no Math/nextUp in js: step one ulp up (overshooting a value or two is harmless here)
      :cljs (+ x (max js/Number.MIN_VALUE (* (js/Math.abs x) 2.220446049250313e-16)))))
 
@@ -162,7 +163,7 @@
            (or (nil? min) (zero? min))
            (conj nil-gen))
          (into (map #(-coll-gen schema % options))
-               [identity vec eduction #(into-array #?(:clj Object) %)])
+               [identity vec eduction #(into-array #?(:clj Object, :cljr Object) %)])
          (conj (-coll-distinct-gen schema set options))
          (cond->
            (and (= :tuple (m/type el))

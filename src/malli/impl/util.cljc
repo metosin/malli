@@ -1,9 +1,10 @@
 (ns malli.impl.util
   #?(:clj (:import #?(:bb  (clojure.lang MapEntry)
                       :clj (clojure.lang MapEntry LazilyPersistentVector))
-                   (java.util.concurrent TimeoutException TimeUnit FutureTask))))
+                   (java.util.concurrent TimeoutException TimeUnit FutureTask))
+     :cljr (:import (clojure.lang MapEntry LazilyPersistentVector))))
 
-(def ^:const +max-size+ #?(:clj Long/MAX_VALUE, :cljs (.-MAX_VALUE js/Number)))
+(def ^:const +max-size+ #?(:clj Long/MAX_VALUE, :cljr Int64/MaxValue, :cljs (.-MAX_VALUE js/Number)))
 
 (defn -entry [k v] #?(:cljs (MapEntry. k v nil), :default (MapEntry. k v)))
 
@@ -38,7 +39,8 @@
          (catch TimeoutException _ (.cancel task true) ::timeout)
          (catch Exception e (.cancel task true) (throw e))))))
 
-#?(:clj
+#?(:cljs nil
+   :default
    (defmacro -combine-n
      [c n xs]
      (let [syms (repeatedly n gensym)
@@ -49,7 +51,8 @@
        `(let [~g (-vmap ~xs) ~@bs]
           (fn [~arg] ~body)))))
 
-#?(:clj
+#?(:cljs nil
+   :default
    (defmacro -pred-composer
      [c n]
      (let [preds (gensym "preds__")
@@ -66,10 +69,12 @@
 
 (def ^{:arglists '([[& preds]])} -every-pred
   #?(:clj  (-pred-composer and 16)
+     :cljr (-pred-composer and 16)
      :cljs (fn [preds] (fn [m] (boolean (reduce #(or (%2 m) (reduced false)) true preds))))))
 
 (def ^{:arglists '([[& preds]])} -some-pred
   #?(:clj  (-pred-composer or 16)
+     :cljr (-pred-composer or 16)
      :cljs (fn [preds] (fn [x] (boolean (some #(% x) preds))))))
 
 (defmacro predicate-schemas* [var-syms]

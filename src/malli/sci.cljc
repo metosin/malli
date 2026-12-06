@@ -1,6 +1,7 @@
 (ns malli.sci
-  (:require #?@(:org.babashka/nbb []
-                :default [[borkdude.dynaload :as dynaload]])))
+  #?@(:cljr []
+      :default [(:require #?@(:org.babashka/nbb []
+                              :default [[borkdude.dynaload :as dynaload]]))]))
 
 (defn evaluator [options fail!]
   #?(:org.babashka/nbb
@@ -11,6 +12,8 @@
      (fn []
        (fn [form]
          (load-string (str "(ns user (:require [malli.core :as m]))\n" form))))
+     ;; no SCI on ClojureCLR: behave as on the JVM without SCI on the classpath
+     :cljr (fn [] fail!)
      :default (let [eval-string* (dynaload/dynaload 'sci.core/eval-string* {:default nil})
                     init (dynaload/dynaload 'sci.core/init {:default nil})
                     fork (dynaload/dynaload 'sci.core/fork {:default nil})]

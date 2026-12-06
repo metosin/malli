@@ -52,6 +52,9 @@
 (defn clj-collect!
   ([] (clj-collect! {:ns *ns*}))
   ([{:keys [ns]}]
+   ;; Inlined clojure.core/ns-publics: reduce-kv over ns-map avoids building a filtered map
+   ;; per namespace, which adds up with (all-ns) (#1295). The :private check is used instead
+   ;; of .isPublic because babashka's vars don't have that method.
    (not-empty
     (reduce (fn [acc nspace]
               (let [nspace (the-ns nspace)]

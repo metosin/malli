@@ -112,6 +112,40 @@
   ([x] (inc x))
   (^{:malli/schema [:=> [:cat :int :int] :int]} [x y] (+ x y)))
 
+(deftest collect!-selects-public-vars-test
+  (let [schema [:=> [:cat :int] :int]
+        a-sym 'malli.instrument-test.collect-a
+        b-sym 'malli.instrument-test.collect-b
+        empty-sym 'malli.instrument-test.collect-empty
+        a (create-ns a-sym)
+        b (create-ns b-sym)
+        registered (fn [n] (set (keys (get (m/function-schemas) n))))]
+    (try
+      (intern a (with-meta 'public-fn {:malli/schema schema}) inc)
+      (intern a (with-meta 'private-fn {:malli/schema schema, :private true}) inc)
+      (intern a 'no-schema-fn inc)
+      (intern b (with-meta 'other-fn {:malli/schema schema}) inc)
+      (binding [*ns* a] (refer b-sym :only '[other-fn]))
+      (create-ns empty-sym)
+
+      (testing "only public vars interned in the namespace are collected"
+        (is (mi/collect! {:ns a-sym}))
+        (is (= #{'public-fn} (registered a-sym)))
+        (testing "a var referred from another namespace is not collected"
+          (is (= #{} (registered b-sym)))))
+
+      (testing "several namespaces, as Namespace objects"
+        (is (mi/collect! {:ns [a b]}))
+        (is (= #{'public-fn} (registered a-sym)))
+        (is (= #{'other-fn} (registered b-sym))))
+
+      (testing "nil when nothing is collected"
+        (is (nil? (mi/collect! {:ns empty-sym}))))
+
+      (finally
+        (swap! @#'m/-function-schemas* update :clj dissoc a-sym b-sym empty-sym)
+        (run! remove-ns [a-sym b-sym empty-sym])))))
+
 (deftest -schema-test
   (is (= [:function
           [:=> [:cat :int] :int]

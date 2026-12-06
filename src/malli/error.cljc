@@ -5,7 +5,7 @@
 
 (declare default-errors error-message)
 
-(defn -pr-str [v] #?(:clj (pr-str v), :cljs (str v)))
+(defn -pr-str [v] #?(:cljs (str v), :default (pr-str v)))
 
 (defn -pred-min-max-error-fn [{:keys [pred message]}]
   (fn [{:keys [schema value negated]} _]
@@ -89,7 +89,7 @@
    'qualified-symbol? {:error/message {:en "should be a qualified symbol"}}
    'uuid? {:error/message {:en "should be a uuid"}}
    'uri? {:error/message {:en "should be a uri"}}
-   #?@(:clj ['decimal? {:error/message {:en "should be a decimal"}}])
+   #?@(:cljs [], :default ['decimal? {:error/message {:en "should be a decimal"}}])
    'inst? {:error/message {:en "should be an inst"}}
    'seqable? {:error/message {:en "should be seqable"}}
    'indexed? {:error/message {:en "should be indexed"}}
@@ -103,13 +103,13 @@
    'false? {:error/message {:en "should be false"}}
    'true? {:error/message {:en "should be true"}}
    'zero? {:error/message {:en "should be zero"}}
-   #?@(:clj ['rational? {:error/message {:en "should be a rational"}}])
+   #?@(:cljs [], :default ['rational? {:error/message {:en "should be a rational"}}])
    'coll? {:error/message {:en "should be a coll"}}
    'empty? {:error/message {:en "should be empty"}}
    'associative? {:error/message {:en "should be associative"}}
    'sequential? {:error/message {:en "should be sequential"}}
-   #?@(:clj ['ratio? {:error/message {:en "should be a ratio"}}])
-   #?@(:clj ['bytes? {:error/message {:en "should be bytes"}}])
+   #?@(:cljs [], :default ['ratio? {:error/message {:en "should be a ratio"}}])
+   #?@(:cljs [], :default ['bytes? {:error/message {:en "should be bytes"}}])
    :re {:error/message {:en "should match regex"}}
    :=> {:error/message {:en "should be a valid function"}}
    'ifn? {:error/message {:en "should be an ifn"}}

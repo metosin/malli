@@ -334,7 +334,7 @@
                            (is (not= ::m/invalid arglist)))
                          (testing "errors"
                            (doseq [error errors]
-                             (is (thrown? #?(:clj Exception, :cljs js/Error) (md/parse error)))))))))]
+                             (is (thrown? #?(:cljs js/Error, :default Exception) (md/parse error)))))))))]
 
     (testing "parsing schematized syntax"
       (let [syntax '[x :- :int]]
@@ -343,7 +343,7 @@
           (is (= [:cat :int] (:schema (md/parse syntax)))))
 
         (testing "fails if inline-schemas is disables"
-          (is (thrown? #?(:clj Exception, :cljs js/Error) (md/parse syntax {::md/inline-schemas false}))))))
+          (is (thrown? #?(:cljs js/Error, :default Exception) (md/parse syntax {::md/inline-schemas false}))))))
 
     (testing "vanilla clojure"
       (test-all expectations))

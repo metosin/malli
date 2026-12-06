@@ -99,14 +99,14 @@
 (defprotocol ParserInfo
   (-parser-info [this opts]))
 
-(defn -ref-schema? [x] (#?(:clj instance?, :cljs implements?) malli.core.RefSchema x))
-(defn -entry-parser? [x] (#?(:clj instance?, :cljs implements?) malli.core.EntryParser x))
-(defn -entry-schema? [x] (#?(:clj instance?, :cljs implements?) malli.core.EntrySchema x))
-(defn -cached? [x] (#?(:clj instance?, :cljs implements?) malli.core.Cached x))
-(defn -ast? [x] (#?(:clj instance?, :cljs implements?) malli.core.AST x))
-(defn -transformer? [x] (#?(:clj instance?, :cljs implements?) malli.core.Transformer x))
+(defn -ref-schema? [x] (#?(:cljs implements?, :default instance?) malli.core.RefSchema x))
+(defn -entry-parser? [x] (#?(:cljs implements?, :default instance?) malli.core.EntryParser x))
+(defn -entry-schema? [x] (#?(:cljs implements?, :default instance?) malli.core.EntrySchema x))
+(defn -cached? [x] (#?(:cljs implements?, :default instance?) malli.core.Cached x))
+(defn -ast? [x] (#?(:cljs implements?, :default instance?) malli.core.AST x))
+(defn -transformer? [x] (#?(:cljs implements?, :default instance?) malli.core.Transformer x))
 
-(extend-type #?(:clj Object, :cljs default)
+(extend-type #?(:cljs default, :default Object)
   FunctionSchema
   (-function-schema? [_] false)
   (-function-info [_])
@@ -206,7 +206,7 @@
   ([type] (-fail! type nil))
   ([type data] (throw (-exception type data))))
 
-(defn -safe-pred [f] #(try (boolean (f %)) (catch #?(:clj Exception, :cljs js/Error) _ false)))
+(defn -safe-pred [f] #(try (boolean (f %)) (catch #?(:cljs js/Error, :default Exception) _ false)))
 
 (defn -keyword->string [x]
   (if (keyword? x)
@@ -256,8 +256,8 @@
              ([f1 f2 f3 f4 f5 f6 f7 f8] (fn [x] (-> x f8 f7 f6 f5 f4 f3 f2 f1)))
              ([f1 f2 f3 f4 f5 f6 f7 f8 & fs] (let [f9 (apply -comp fs)]
                                                (fn [x] (-> x f9 f8 f7 f6 f5 f4 f3 f2 f1))))]
-      :cljs [([f1 f2 f3 & fs] (let [f4 (apply -comp fs)]
-                                (fn [x] (-> x f4 f3 f2 f1))))]))
+      :default [([f1 f2 f3 & fs] (let [f4 (apply -comp fs)]
+                                   (fn [x] (-> x f4 f3 f2 f1))))]))
 
 (defn -update [x k f] (assoc x k (f (get x k))))
 
@@ -545,15 +545,15 @@
         (-fail! ::invalid-entry {:entry e})))))
 
 (defn -eager-entry-parser [children props options]
-  (letfn [(-vec [^objects arr] #?(:bb (vec arr) :clj (LazilyPersistentVector/createOwning arr), :cljs (vec arr)))
+  (letfn [(-vec [^objects arr] #?(:bb (vec arr) :clj (LazilyPersistentVector/createOwning arr), :default (vec arr)))
           (-map [^objects arr] #?(:bb   (let [m (apply array-map arr)]
                                           (when-not (= (* 2 (count m)) (count arr))
                                             (-fail! ::duplicate-keys {:arr arr})) m)
                                   :clj (try (PersistentArrayMap/createWithCheck arr)
                                             (catch Exception _ (-fail! ::duplicate-keys {:arr arr})))
-                                  :cljs (let [m (apply array-map arr)]
-                                          (when-not (= (* 2 (count m)) (count arr))
-                                            (-fail! ::duplicate-keys {:arr arr})) m)))
+                                  :default (let [m (apply array-map arr)]
+                                             (when-not (= (* 2 (count m)) (count arr))
+                                               (-fail! ::duplicate-keys {:arr arr})) m)))
           (-arange [^objects arr to]
            #?(:clj (let [-arr (object-array to)] (System/arraycopy arr 0 -arr 0 to) -arr)
               :cljs (.slice arr 0 to)))]
@@ -632,10 +632,10 @@
                                    (let [val (.valAt x k not-found)]
                                      (if (identical? val not-found)
                                        x (.assoc x k (t val)))))) (rseq ts))))
-     :cljs (fn [x] (reduce (fn child-transformer [m [k t]]
-                             (if-let [entry (find m k)]
-                               (assoc m k (t (val entry)))
-                               m)) x ts))))
+     :default (fn [x] (reduce (fn child-transformer [m [k t]]
+                                (if-let [entry (find m k)]
+                                  (assoc m k (t (val entry)))
+                                  m)) x ts))))
 
 (defn -tuple-transformer [ts] (fn [x] (reduce-kv -update x ts)))
 
@@ -646,7 +646,7 @@
                        (if (.hasNext i)
                          (recur (.cons x (t (.next i))))
                          x))))
-     :cljs (fn [x] (into (when x empty) (map t) x))))
+     :default (fn [x] (into (when x empty) (map t) x))))
 
 (defn -or-transformer [this transformer child-schemas method options]
   (let [this-transformer (-value-transformer transformer this method options)]
@@ -1286,7 +1286,7 @@
                                                           (if (identical? val not-found)
                                                             default
                                                             (valid? val)))))
-                                              :cljs (fn [m] (if-let [map-entry (find m key)] (valid? (val map-entry)) default)))))
+                                              :default (fn [m] (if-let [map-entry (find m key)] (valid? (val map-entry)) default)))))
                                        @explicit-children)
                                 default-validator
                                 (conj (fn [m] (default-validator (-dissoc-map-keys m keyset))))
@@ -1471,7 +1471,7 @@
           :clj [(instance? java.util.AbstractList x)
                 (instance? java.util.Vector x)])
       #?(:clj  (instance? CharSequence x)
-         :cljs (string? x))
+         :default (string? x))
       #?(:clj  (.isArray (class x))
          :cljs (identical? js/Array (c/type x)))))
 
@@ -1727,7 +1727,7 @@
       (-check-children! :re properties children 1 1)
       (let [children (vec children)
             re (re-pattern child)
-            matches? #(and #?(:clj (instance? CharSequence %), :cljs (string? %))
+            matches? #(and #?(:clj (instance? CharSequence %), :default (string? %))
                            (re-find re %))
             form (delay (if class? re (-simple-form parent properties children identity options)))
             cache (-create-cache options)]
@@ -1744,7 +1744,7 @@
                 (if-not (matches? x)
                   (conj acc (miu/-error path in this x))
                   acc)
-                (catch #?(:clj Exception, :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (conj acc (miu/-error path in this x (:type (ex-data e))))))))
           (-transformer [this transformer method options]
             (-intercepting (-value-transformer transformer this method options)))
@@ -1793,7 +1793,7 @@
                 (if-not (f x)
                   (conj acc (miu/-error path in this x))
                   acc)
-                (catch #?(:clj Exception, :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (conj acc (miu/-error path in this x (:type (ex-data e))))))))
           (-parser [this] (-simple-parser this))
           (-unparser [this] (-parser this))
@@ -1886,7 +1886,7 @@
              form (delay (-create-entry-form parent properties entry-parser options))
              cache (-create-cache options)
              dispatch (try (eval (:dispatch properties) options)
-                           (catch #?(:clj Exception, :cljs js/Error) e
+                           (catch #?(:cljs js/Error, :default Exception) e
                              (if (= ::sci-not-available (:type (ex-data e)))
                                (-fail! ::invalid-dispatch-property {:dispatch (:dispatch properties), :reason ::sci-not-available})
                                (throw e))))
@@ -2515,7 +2515,7 @@
 
 (defn into-schema?
   "Checks if x is a IntoSchema instance"
-  [x] (#?(:clj instance?, :cljs implements?) malli.core.IntoSchema x))
+  [x] (#?(:cljs implements?, :default instance?) malli.core.IntoSchema x))
 
 (defn into-schema
   "Creates a Schema instance out of type, optional properties map and children"
@@ -2566,7 +2566,7 @@
 
 (defn schema?
   "Checks if x is a Schema instance"
-  [x] (#?(:clj instance?, :cljs implements?) malli.core.Schema x))
+  [x] (#?(:cljs implements?, :default instance?) malli.core.Schema x))
 
 (defn schema
   "Creates a Schema object from any of the following:
@@ -2581,10 +2581,10 @@
    (cond
      (schema? ?schema) ?schema
      (into-schema? ?schema) (-into-schema ?schema nil nil options)
-     (vector? ?schema) (let [v #?(:clj ^IPersistentVector ?schema, :cljs ?schema)
-                             t (-lookup! #?(:clj (.nth v 0), :cljs (nth v 0)) v into-schema? true options)
-                             n #?(:bb (count v) :clj (.count v), :cljs (count v))
-                             ?p (when (> n 1) #?(:clj (.nth v 1), :cljs (nth v 1)))]
+     (vector? ?schema) (let [v #?(:clj ^IPersistentVector ?schema, :default ?schema)
+                             t (-lookup! #?(:clj (.nth v 0), :default (nth v 0)) v into-schema? true options)
+                             n #?(:bb (count v) :clj (.count v), :default (count v))
+                             ?p (when (> n 1) #?(:clj (.nth v 1), :default (nth v 1)))]
                          (if (or (nil? ?p) (map? ?p))
                            (into-schema t ?p (when (< 2 n) (subvec ?schema 2 n)) options)
                            (into-schema t nil (when (< 1 n) (subvec ?schema 1 n)) options)))
@@ -2940,7 +2940,7 @@
           qualified-keyword? symbol? simple-symbol? qualified-symbol? uuid? uri? inst? seqable?
           indexed? map? vector? list? seq? char? set? nil? false? true?
           zero? coll? associative? sequential? ifn? fn?
-          #?@(:clj [rational? ratio? bytes? decimal?])])
+          #?@(:cljs [], :default [rational? ratio? bytes? decimal?])])
         (-register-var 'empty? empty? -safe-empty?))))
 
 (defn class-schemas []

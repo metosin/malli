@@ -461,7 +461,7 @@
 
 (defn- make-stack [] #?(:clj (ArrayDeque.), :cljs #js []))
 
-(defn- empty-stack? [^ArrayDeque stack] #?(:clj (.isEmpty stack), :cljs (zero? (alength stack))))
+(defn- empty-stack? [^ArrayDeque stack] #?(:cljs (zero? (alength stack)), :default (.isEmpty stack)))
 
 (defprotocol ^:private ICache
   (ensure-cached! [cache f pos regs]))
@@ -473,8 +473,8 @@
 ;; Custom hash set so that Cljs Malli users can have decent perf without having to to set up Closure ES6 Set polyfill.
 ;; Uses quadratic probing with power-of-two sizes and triangular numbers, what a nice trick!
 (deftype Cache
-  #?(:clj  [^:unsynchronized-mutable ^"[Ljava.lang.Object;" values, ^:unsynchronized-mutable ^long size]
-     :cljs [^:mutable values, ^:mutable size])
+  #?(:cljs [^:mutable values, ^:mutable size]
+     :default [^:unsynchronized-mutable ^objects values, ^:unsynchronized-mutable ^long size])
   ICache
   (ensure-cached! [_ f pos regs]
     (when (> (unchecked-inc size) (bit-shift-right (alength values) 1)) ; potential new load factor > 0.5
@@ -482,7 +482,7 @@
       (let [capacity* (bit-shift-left (alength values) 1)
             ^objects values* #?(:bb   (object-array capacity*)
                                 :clj (Array/newInstance Object capacity*)
-                                :cljs (object-array capacity*))
+                                :default (object-array capacity*))
             max-index (unchecked-dec capacity*)]
 
         (let [len (alength values)]
@@ -507,7 +507,7 @@
           ;; Unfortunately `hash-combine` hashes its second argument on clj and neither argument on cljs:
           h #?(:bb   (-> (hash f) (hash-combine pos) (hash-combine regs))
                :clj (-> (.hashCode ^Object f) (Util/hashCombine (Murmur3/hashLong pos)) (Util/hashCombine (Util/hash regs)))
-               :cljs (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs))))]
+               :default (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs))))]
       (loop [i (bit-and h max-index), collisions 0]
         (if-some [^CacheEntry entry (aget values i)]
           (or (and (= (.-hash entry) h)
@@ -527,8 +527,8 @@
 #?(:clj (set! *unchecked-math* false))
 
 (deftype ^:private CheckDriver
-  #?(:clj  [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache]
-     :cljs [^:mutable success, stack, cache])
+  #?(:cljs [^:mutable success, stack, cache]
+     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache])
 
   Driver
   (succeed! [_] (set! success (boolean true)))
@@ -542,9 +542,9 @@
       (noncaching-park-validator! self validator regs pos coll k))))
 
 (deftype ^:private ParseDriver
-  #?(:clj  [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
-            ^:unsynchronized-mutable result]
-     :cljs [^:mutable success, stack, cache, ^:mutable result])
+  #?(:cljs [^:mutable success, stack, cache, ^:mutable result]
+     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
+               ^:unsynchronized-mutable result])
 
   Driver
   (succeed! [_] (set! success (boolean true)))
@@ -585,9 +585,9 @@
 ;;;; # Explainer
 
 (deftype ^:private ExplanationDriver
-  #?(:clj  [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
-            in, ^:unsynchronized-mutable errors-max-pos, ^:unsynchronized-mutable errors]
-     :cljs [^:mutable success, stack, cache, in, ^:mutable errors-max-pos, ^:mutable errors])
+  #?(:cljs [^:mutable success, stack, cache, in, ^:mutable errors-max-pos, ^:mutable errors]
+     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
+               in, ^:unsynchronized-mutable errors-max-pos, ^:unsynchronized-mutable errors])
 
   Driver
   (succeed! [_] (set! success (boolean true)))

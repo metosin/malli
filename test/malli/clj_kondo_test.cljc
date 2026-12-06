@@ -88,8 +88,8 @@
   "Collect up all of the clj-kondo linters generated for fn's in this test ns."
   []
   (-> 'malli.clj-kondo-test
-      #?(:clj (clj-kondo/collect))
-      #?(:cljs (clj-kondo/collect-cljs))
+      #?(:cljs (clj-kondo/collect-cljs)
+         :default (clj-kondo/collect))
       (clj-kondo/linter-config)
       (get-in [:linters :type-mismatch :namespaces])))
 
@@ -160,10 +160,7 @@
           ;; should output `:any` for `:fn` predicate schema's, not `:fn`
           'clj-kondo-issue-836-1
           {:arities {3 {:args [:int :any :int], :ret :any}}}}}]
-    #?(:clj
-       (is (= expected-out (cljk-collect-for-test))))
-    #?(:cljs
-       (is (= expected-out (cljk-collect-for-test)))))
+    (is (= expected-out (cljk-collect-for-test))))
   (testing "sequential elements"
     (is (= :seqable
            (clj-kondo/transform [:repeat :int])))

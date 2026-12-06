@@ -286,7 +286,7 @@
       (are [schema key expected]
         (form= (try
                  (mu/get (m/schema schema) key)
-                 (catch #?(:clj Exception, :cljs js/Error) _ ::throws))
+                 (catch #?(:cljs js/Error, :default Exception) _ ::throws))
                expected)
 
         nil 0 ::throws
@@ -348,7 +348,7 @@
       (are [schema key value expected]
         (form= (try
                  (mu/assoc (m/schema schema) key value)
-                 (catch #?(:clj Exception, :cljs js/Error) _ ::throws))
+                 (catch #?(:cljs js/Error, :default Exception) _ ::throws))
                expected)
 
         nil 0 'int? ::throws
@@ -1100,7 +1100,7 @@
           (-> [:vector [:orn [:me {:a 1} :int]]]
               (mu/update 0 mu/update-entry-properties :me assoc :b 1)))))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli.util/no-entry"
        (mu/update-entry-properties
         :map
@@ -1129,11 +1129,11 @@
   (is (= :map (m/form (m/deref-all (m/schema [:merge [:merge :map]] {:registry (merge (mu/schemas) (m/default-schemas))})))))
   (is (= :map (m/form (m/deref-all (m/schema [:union [:union :map]] {:registry (merge (mu/schemas) (m/default-schemas))})))))
   (is (thrown-with-msg?
-        #?(:clj Exception, :cljs js/Error)
+        #?(:cljs js/Error, :default Exception)
         #":malli\.core/child-error"
         (m/schema :merge {:registry (merge (mu/schemas) (m/default-schemas))})))
   (is (thrown-with-msg?
-        #?(:clj Exception, :cljs js/Error)
+        #?(:cljs js/Error, :default Exception)
         #":malli\.core/child-error"
         (m/schema :union {:registry (merge (mu/schemas) (m/default-schemas))}))))
 

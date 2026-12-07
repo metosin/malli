@@ -7,6 +7,9 @@
             [malli.impl.util :as miu]
             [malli.registry :as mr]
             [malli.sci :as ms])
+  ;; Babashka reads both :bb and :clj, and a reader conditional picks the first matching
+  ;; branch. A `#?(:bb x, :clj y, :default x)` form keeps bb out of the JVM-only :clj fast
+  ;; path (interop bb doesn't support), so :bb can't be dropped even when it equals :default.
   #?(:clj (:import #?(:bb  (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector PersistentArrayMap)
                       :clj (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector LazilyPersistentVector PersistentArrayMap))
                    (java.util.concurrent.atomic AtomicReference)

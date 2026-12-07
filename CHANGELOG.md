@@ -16,6 +16,8 @@ Malli is in well matured [alpha](README.md#alpha).
 
 ## UNRELEASED
 
+* New:
+  * ClojureCLR support, tested in CI: the test suites of `malli.core`, `malli.util`, `malli.error`, `malli.transform`, `malli.generator`, `malli.json-schema` and most other `.cljc` namespaces run on ClojureCLR. See [ClojureCLR](README.md#clojureclr) in the README. Based on work by @BuddhiLW in [#1324](https://github.com/metosin/malli/pull/1324)
 * Fixes:
   * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
   * Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)

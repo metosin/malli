@@ -10,6 +10,8 @@
 (defn transform-and-check [& args]
   #?(:clj
      (apply json-schema/transform args)
+     :cljr
+     (apply json-schema/transform args)
      :cljs
      (let [out (apply json-schema/transform args)
            ^js ajv (ajv2020.)]

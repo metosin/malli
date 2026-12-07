@@ -137,6 +137,29 @@ jobs:
       - name: Run tests
         run: bb test-bb
 
+  build-cljr:
+    name: ClojureCLR
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Setup ClojureCLR
+        run: |
+          dotnet tool install --global Clojure.Main --version 1.12.6
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - uses: actions/cache@v6
+        with:
+          path: .cljr-deps
+          key: ${{ runner.os }}-cljr-deps-${{ hashFiles('bin/cljr') }}
+      - name: Run tests
+        run: bin/cljr
+
   doc-tests:
     # Builds tests from Documentation with test-doc-blocks and tests that
     # the examples are still valid.

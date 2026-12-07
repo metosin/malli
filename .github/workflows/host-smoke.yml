@@ -1,0 +1,39 @@
+---
+# OPTIONAL, NON-BLOCKING.
+#
+# This workflow is a draft answer to the "extra platforms mean extra
+# infrastructure work" concern raised on metosin/malli#1324 (and #1259). It
+# smoke-tests that malli.core, and the portable siblings that follow from it,
+# still load and run on one extra host, Basilisp.
+#
+# It is deliberately NOT a required check:
+#   * `continue-on-error: true` keeps a red result from blocking a merge;
+#   * it only runs on pull requests that touch `src/` or `scripts/`;
+#   * `workflow_dispatch` runs it by hand.
+# The point is early warning, not a new gate. Delete it if the maintainers
+# prefer to keep the platform list at JVM/bb/CLJS.
+name: Host smoke (optional)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - '.github/workflows/host-smoke.yml'
+
+jobs:
+  basilisp-smoke:
+    name: Basilisp smoke (non-blocking)
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Basilisp
+        run: pip install 'basilisp==0.5.1'
+      - name: Smoke test malli.core on Basilisp
+        run: basilisp run -p src -p scripts -c "(require 'host-smoke) (host-smoke/-main)"

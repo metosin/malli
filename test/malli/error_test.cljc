@@ -52,8 +52,8 @@
       (is (= [{:path ["deliverz"]
                :type ::me/misspelled-key
                ::me/likely-misspelling-of [["deliver"]]
-               :message #?(:clj "should be spelled \"deliver\""
-                           :cljs "should be spelled deliver")}]
+               :message #?(:cljs "should be spelled deliver"
+                           :default "should be spelled \"deliver\"")}]
              (-> [:map
                   ["orders" boolean?]
                   ["deliver" boolean?]]
@@ -222,21 +222,21 @@
    (testing "sci not available"
      (let [schema (m/schema [:string {:error/fn '(constantly "FAIL")}] {::m/disable-sci true})]
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (-> schema (m/explain ::invalid) (me/with-error-messages))))
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (-> schema (m/explain ::invalid) (me/humanize))))
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (-> [:string {:error/fn '(constantly "FAIL")}]
                 (m/explain ::invalid)
                 (me/with-error-messages {::m/disable-sci true}))))
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (-> [:string {:error/fn '(constantly "FAIL")}]
                 (m/explain ::invalid)
@@ -435,25 +435,25 @@
                (m/explain "foo")
                (me/humanize)))))
   (testing "error with 1 value"
-    (is (= [#?(:clj "should be \"foo\""
-               :cljs "should be foo")]
+    (is (= [#?(:cljs "should be foo"
+               :default "should be \"foo\"")]
            (-> [:enum "foo"]
                (m/explain "baz")
                (me/humanize)))))
   (testing "error with 2 values"
-    (is (= [#?(:clj "should be either \"foo\" or \"bar\""
-               :cljs "should be either foo or bar")]
+    (is (= [#?(:cljs "should be either foo or bar"
+               :default "should be either \"foo\" or \"bar\"")]
            (-> [:enum "foo" "bar"]
                (m/explain "baz")
                (me/humanize)))))
   (testing "more than 2 values"
-    (is (= [#?(:clj "should be either \"foo\", \"bar\", bar or \"buzz\""
-               :cljs "should be either foo, bar, bar or buzz")]
+    (is (= [#?(:cljs "should be either foo, bar, bar or buzz"
+               :default "should be either \"foo\", \"bar\", bar or \"buzz\"")]
            (-> [:enum "foo" "bar" 'bar "buzz"]
                (m/explain "baz")
                (me/humanize))))
-    (is (= [#?(:clj "should be either \"foo\", \"bar\", \"buzz\" or \"biff\""
-               :cljs "should be either foo, bar, buzz or biff")]
+    (is (= [#?(:cljs "should be either foo, bar, buzz or biff"
+               :default "should be either \"foo\", \"bar\", \"buzz\" or \"biff\"")]
            (-> [:enum "foo" "bar" "buzz" "biff"]
                (m/explain "baz")
                (me/humanize))))))
@@ -485,8 +485,8 @@
                (m/explain {:type "minuz"})
                (me/humanize))))
 
-    (is (= {:type [#?(:clj "did you mean \"minus\" or minus"
-                      :cljs "did you mean minus or minus")]}
+    (is (= {:type [#?(:cljs "did you mean minus or minus"
+                      :default "did you mean \"minus\" or minus")]}
            (-> schema
                (m/explain {:type "minuz"})
                (me/with-spell-checking)
@@ -575,8 +575,8 @@
                (me/humanize {:resolve me/-resolve-root-error})))))
 
   (testing "enum #553"
-    (is (= {:a [#?(:clj "should be either \"a\", \"b\", a or b"
-                   :cljs "should be either a, b, a or b")]}
+    (is (= {:a [#?(:cljs "should be either a, b, a or b"
+                   :default "should be either \"a\", \"b\", a or b")]}
            (-> [:map
                 [:a [:enum "a" "b" 'a 'b]]]
                (m/explain {:a nil})
@@ -847,7 +847,7 @@
                                                                          :cljs Uri.
                                                                          :default (throw (ex-info "Create URI" {})))
                                                                               "http://asdf.com")))))
-  #?(:clj (is (= ["should not be a decimal"] (me/humanize (m/explain [:not decimal?] 1M)))))
+  #?@(:cljs [], :default [(is (= ["should not be a decimal"] (me/humanize (m/explain [:not decimal?] 1M))))])
   (is (= ["should not be an inst"] (me/humanize (m/explain [:not inst?] #inst "2018-04-27T18:25:37Z"))))
   (is (= ["should not be seqable"] (me/humanize (m/explain [:not seqable?] nil))))
   (is (= ["should not be indexed"] (me/humanize (m/explain [:not indexed?] []))))

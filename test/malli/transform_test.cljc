@@ -24,7 +24,7 @@
         (is (= {:enter inc} (#'mt/-interceptor ?interceptor {} {})))))
     (testing "too deep compilation fails"
       (binding [mt/*max-compile-depth* 1]
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (#'mt/-interceptor ?interceptor {} {})))))))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (#'mt/-interceptor ?interceptor {} {})))))))
 
 (deftest empty-interceptor-sequence-test
   (is (= 42 (m/decode :int 42

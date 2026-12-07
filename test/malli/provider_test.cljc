@@ -3,13 +3,13 @@
             [malli.core :as m]
             [malli.provider :as mp]
             [malli.transform :as mt])
-  #?(:clj (:import (java.util UUID Date))))
+  #?(:clj (:import (java.util Date))))
 
 (def expectations
   [[:int [1 2 3]]
    [:keyword [:kikka :kukka]]
    [:qualified-keyword [::kikka ::kukka]]
-   [:uuid [#?(:clj (UUID/randomUUID) :cljs (random-uuid))]]
+   [:uuid [(random-uuid)]]
    [inst? [#?(:clj (Date.) :cljs (js/Date.))]]
    [:any []]
 
@@ -130,8 +130,8 @@
      {:name (mp/-hinted "Tiina" :string), :gender "female"}]]
 
    [[:map
-     [:speed #?(:clj :float, :cljs :double)]
-     [:position [:vector #?(:clj :float, :cljs :double)]]]
+     [:speed #?(:cljs :double, :default :float)]
+     [:position [:vector #?(:cljs :double, :default :float)]]]
     [{:speed (float 1.5)
       :position [(float 300.33) (float 663.66)]}]]
 

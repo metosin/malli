@@ -1,11 +1,12 @@
 (ns malli.provider
-  (:require [malli.core :as m]
+  (:require [clojure.math :as math]
+            [malli.core :as m]
             [malli.registry :as mr]))
 
 (def -preferences (-> [:int 'integer? :double :float 'number? :qualified-keyword :keyword :symbol :string :boolean :uuid 'inst?]
                       (reverse) (zipmap (drop 1 (range))) (assoc 'any? -14 'some? -13, :or -12, :and -11, :any -10, :some -9)))
 
-(defn -safe? [f & args] (try (apply f args) (catch #?(:clj Exception, :cljs js/Error) _ false)))
+(defn -safe? [f & args] (try (apply f args) (catch #?(:cljs js/Error, :default Exception) _ false)))
 
 (defrecord Hinted [value hint])
 (defn -hinted [x hint] (->Hinted x hint))
@@ -55,7 +56,7 @@
         [type (-> @vstats* :values (schema options))])))
 
 (defn -map-of-accept [stats]
-  (let [ks (->> stats :data (mapcat keys))] (> (count (distinct ks)) (Math/pow (count ks) 0.7))))
+  (let [ks (->> stats :data (mapcat keys))] (> (count (distinct ks)) (math/pow (count ks) 0.7))))
 
 (defn -map-schema [{tc :count :as stats} schema {:keys [::infer ::map-of-threshold ::map-of-accept] :or {map-of-accept -map-of-accept} :as options}]
   (let [entries (map (fn [[key vstats]] {:key key, :vs (schema vstats options), :vc (:count vstats)}) (:keys stats))

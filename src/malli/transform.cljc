@@ -53,7 +53,7 @@
 
     :else (m/-fail! ::invalid-transformer {:value ?interceptor})))
 
-(defn -safe [f] #(try (f %) (catch #?(:clj Exception, :cljs js/Error) _ %)))
+(defn -safe [f] #(try (f %) (catch #?(:cljs js/Error, :default Exception) _ %)))
 
 ;;
 ;; from strings
@@ -68,7 +68,7 @@
                       (> x' js/Number.MAX_SAFE_INTEGER) x
                       (< x' js/Number.MIN_SAFE_INTEGER) x
                       :else x')))
-         (catch #?(:clj Exception, :cljs js/Error) _ x))
+         (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
 
 (defn parse-float [s]
@@ -157,7 +157,7 @@
   (if (string? x)
     (try #?(:clj  (Date/from (Instant/from (.parse +string->date-format+ x)))
             :cljs (js/Date. (.getTime (goog.date.UtcDateTime/fromIsoString x))))
-         (catch #?(:clj Exception, :cljs js/Error) _ x))
+         (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
 
 #?(:clj
@@ -191,7 +191,7 @@
   (if (inst? x)
     (try #?(:clj  (.format +date->string-format+ (Instant/ofEpochMilli (inst-ms x)))
             :cljs (.toISOString x))
-         (catch #?(:clj Exception, :cljs js/Error) _ x))
+         (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
 
 (defn -transform-map-keys
@@ -277,7 +277,7 @@
    'nat-int? -number->long
    'zero? -number->long
 
-   #?@(:clj ['uri? -string->uri])
+   #?@(:cljs [], :default ['uri? -string->uri])
 
    :float -number->float
    :double -number->double
@@ -305,7 +305,7 @@
    'qualified-symbol? -any->string
 
    'uuid? -any->string
-   #?@(:clj ['uri? -any->string])
+   #?@(:cljs [], :default ['uri? -any->string])
 
    :keyword m/-keyword->string
    :symbol -any->string
@@ -316,7 +316,7 @@
    ;:bigdec any->string
 
    'inst? -date->string
-   #?@(:clj ['ratio? -number->double])})
+   #?@(:cljs [], :default ['ratio? -number->double])})
 
 (defn -json-encoders []
   (-add-child-compilers
@@ -347,8 +347,8 @@
        'number? -string->double
        'float? -string->float
        'double? -string->double
-       #?@(:clj ['rational? -string->double])
-       #?@(:clj ['decimal? -string->decimal])
+       #?@(:cljs [], :default ['rational? -string->double])
+       #?@(:cljs [], :default ['decimal? -string->decimal])
 
        'boolean? -string->boolean
        'false? -string->boolean

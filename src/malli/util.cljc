@@ -358,7 +358,7 @@
      (if-not (seq ks)
        schema
        (let [[k & ks] ks
-             sentinel #?(:clj (Object.), :cljs (js-obj))
+             sentinel #?(:cljs (js-obj), :default (Object.))
              schema (get schema k sentinel)]
          (cond
            (identical? schema sentinel) default

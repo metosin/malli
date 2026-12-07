@@ -45,12 +45,12 @@
           "valid input works")
       (is (= :malli.core/invalid-input
              (try (f -2 1)
-                  (catch #?(:clj Exception :cljs js/Error) e
+                  (catch #?(:cljs js/Error, :default Exception) e
                     (:type (ex-data e)))))
           "invalid input throws")
       (is (= :malli.core/invalid-output
              (try (f 2 -3)
-                  (catch #?(:clj Exception :cljs js/Error) e
+                  (catch #?(:cljs js/Error, :default Exception) e
                     (:type (ex-data e)))))
           "invalid output throws")))
   (testing "other arity of multiple arity function"
@@ -58,7 +58,7 @@
         "valid input works")
     (is (= :malli.core/invalid-input
            (try (addition-multiarity 1)
-                (catch #?(:clj Exception :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (:type (ex-data e)))))
         "invalid input throws"))
   (testing "destructuring"
@@ -72,19 +72,19 @@
     (is (= :malli.core/invalid-input
            (try (destructure [1 {:a 2 :b 3}]
                              {:foo 4 :bar 5})
-                (catch #?(:clj Exception :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (:type (ex-data e)))))
         "invalid input throws")
     (is (= :malli.core/invalid-input
            (try (destructure [1 {:a "foo" :b 3}]
                              {:bar 5})
-                (catch #?(:clj Exception :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (:type (ex-data e)))))
         "invalid input throws")
     (is (= :malli.core/invalid-output
            (try (destructure [1 {:a "foo" :b true}]
                              {:foo 4 :bar 5})
-                (catch #?(:clj Exception :cljs js/Error) e
+                (catch #?(:cljs js/Error, :default Exception) e
                   (:type (ex-data e)))))
         "invalid output throws")))
 

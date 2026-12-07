@@ -212,15 +212,15 @@
 
 (deftest null-base-test
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.swagger/non-null-base-needed"
        (swagger/transform [:or :nil :nil])))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.swagger/non-null-base-needed"
        (swagger/transform :nil)))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.swagger/non-null-base-needed"
        (swagger/transform [:maybe :nil]))))
 

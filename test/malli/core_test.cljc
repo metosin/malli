@@ -12,8 +12,8 @@
             [malli.transform :as mt]
             [malli.util :as mu]
             #?(:clj [malli.test-macros :refer [when-env]]))
-  #?(:clj  (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))
-     :cljs (:require-macros [malli.test-macros :refer [when-env]])))
+  #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])
+     :default (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))))
 
 (defn with-schema-forms [result]
   (some-> result
@@ -75,32 +75,32 @@
               [:y {:optional true, :title "boolean"} 'boolean?]]
              (map #(update % 2 m/form) (m/-entry-children entry-parser))))))
   (testing "invalid entries fail"
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [[:x]
                    [:y boolean?]] {:naked-keys true} nil)))
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [[:x boolean?]
                    [:y]] {:naked-keys true} nil)))
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [[:x boolean?]
                    [:y]
                    [:z boolean?]] {:naked-keys true} nil)))
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [[:x boolean?]
                    [:y [:map
                         [:x]
                         [:y :int]]]] {:naked-keys true} nil))))
   (testing "duplicate keys"
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [[:x int?]
                    [:x boolean?]] {:naked-keys true} nil))))
   (testing "naked keys fails when not supported"
-    (is (thrown? #?(:clj Exception, :cljs js/Error)
+    (is (thrown? #?(:cljs js/Error, :default Exception)
                  (m/-create-entry-parser
                   [::x] nil nil)))))
 
@@ -125,10 +125,10 @@
       (testing "with options"
         (testing "disabling sci"
           (is (= 2 ((m/eval inc {::m/disable-sci true}) 1)))
-          (is (thrown? #?(:clj Exception, :cljs js/Error) ((m/eval 'inc {::m/disable-sci true}) 1))))
+          (is (thrown? #?(:cljs js/Error, :default Exception) ((m/eval 'inc {::m/disable-sci true}) 1))))
         (testing "custom bindings"
           (let [f '(fn [schema] (m/form schema))]
-            (is (thrown? #?(:clj Exception, :cljs js/Error) ((m/eval f) :string)))
+            (is (thrown? #?(:cljs js/Error, :default Exception) ((m/eval f) :string)))
             (is (= :string ((m/eval f {::m/sci-options {:namespaces {'malli.core {'form m/form}}}}) :string)))))))))
 
 (deftest into-schema-test
@@ -198,12 +198,12 @@
                        {::m/disable-sci true})]
 
            (is (thrown-with-msg?
-                #?(:clj Exception, :cljs js/Error)
+                #?(:cljs js/Error, :default Exception)
                 #":malli.core/sci-not-available"
                 (m/decoder schema mt/string-transformer)))
 
            (is (thrown-with-msg?
-                #?(:clj Exception, :cljs js/Error)
+                #?(:cljs js/Error, :default Exception)
                 #":malli.core/sci-not-available"
                 (m/decoder
                  [string? {:decode/string '{:enter #(str "olipa_" %), :leave #(str % "_avaruus")}}]
@@ -221,7 +221,7 @@
       (is (= 'int? (m/form schema)))))
 
   (testing "empty? does not throw in validation"
-    (is (thrown? #?(:clj Exception, :cljs js/Error) #_{:clj-kondo/ignore [:type-mismatch]} (empty? 1)))
+    (is (thrown? #?(:cljs js/Error, :default Exception) #_{:clj-kondo/ignore [:type-mismatch]} (empty? 1)))
     (is (false? (m/validate empty? 1))))
 
   (testing "composite schemas"
@@ -640,7 +640,7 @@
 
     (testing "invalid refs fail"
       (is (thrown?
-           #?(:clj Exception, :cljs js/Error)
+           #?(:cljs js/Error, :default Exception)
            (m/schema [:ref int?]))))
 
     (testing "recursion"
@@ -710,7 +710,7 @@
 
     (testing "fails with missing :ref"
       (is (thrown?
-           #?(:clj Exception, :cljs js/Error)
+           #?(:cljs js/Error, :default Exception)
            (m/validate
             [:schema
              {:registry {::ping [:maybe {:id ::pong} [:tuple [:= "ping"] [:ref ::invalid]]]
@@ -854,10 +854,10 @@
       (is (true? (m/validate schema (fn []))))
       (is (true? (m/validate schema (constantly 1))))
       (is (true? (m/validate schema :keyword)))
-      (is (true? (m/validate schema #?(:clj  (reify IFn
-                                               (invoke [_] "Invoked!"))
-                                       :cljs (reify IFn
-                                               (-invoke [_] "Invoked!"))))))))
+      (is (true? (m/validate schema #?(:cljs (reify IFn
+                                               (-invoke [_] "Invoked!"))
+                                       :default (reify IFn
+                                                  (invoke [_] "Invoked!"))))))))
 
   (testing "fn schemas"
     (doseq [fn ['(fn [x] (and (int? x) (< 10 x 18)))
@@ -1383,7 +1383,7 @@
 
     (testing "empty schemas fail"
       (doseq [element [:vector :sequential :set]]
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/schema [element])))))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/schema [element])))))
 
     (testing "empty tuples are ok"
       (is (m/validate :tuple []))
@@ -1393,7 +1393,7 @@
 
     (testing "more than 1 elements fail on collections"
       (doseq [element [:vector :sequential :set]]
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/schema [element int? int?])))))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/schema [element int? int?])))))
 
     (testing "validation + parse"
       (let [expectations {"vector" [[true [:vector int?] [1 2 3]]
@@ -1734,7 +1734,7 @@
     (doseq [typ [:alt :altn]]
       (testing typ
         (testing "empty"
-          (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [typ]))))
+          (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [typ]))))
 
         (testing "single"
           (let [s [typ (case typ :alt string? [:s string?])]]
@@ -1793,8 +1793,8 @@
               [:foo 0] nil [{:path [], :in [1], :schema s, :value 0, :type ::m/input-remaining}])))))
 
     (testing "?"
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:?])))
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:? string? int?])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:?])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:? string? int?])))
 
       (let [s [:? string?]]
         (are [v v* errs]
@@ -1823,8 +1823,8 @@
           (is (= v (m/unparse s (vec (concat (repeat n nil) v))))))))
 
     (testing "*"
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:*])))
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:* string? int?])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:*])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:* string? int?])))
 
       (let [s [:* string?]]
         (are [v errs]
@@ -1846,8 +1846,8 @@
           ["foo" "bar"] nil)))
 
     (testing "+"
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:+])))
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:+ string? int?])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:+])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:+ string? int?])))
 
       (testing "parse + unparse"
         (is (= [2 3] (->> (m/parse [:+ :int] [2 3]) (m/unparse [:+ :int])))))
@@ -1871,8 +1871,8 @@
           ["foo" "bar"] nil)))
 
     (testing "repeat"
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:repeat {:min 1, :max 3}])))
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:repeat {:min 1, :max 3} string? int?])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:repeat {:min 1, :max 3}])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:repeat {:min 1, :max 3} string? int?])))
 
       (is (not (m/validate [:* [:repeat :int]] [[1 2 3] [4 5]])))
       (is (m/explain [:* [:repeat :int]] [[1 2 3] [4 5]]))
@@ -1956,8 +1956,8 @@
           ["foo" "bar" "baz" "quux"] [{:path [], :in [3], :schema s, :value "quux", :type ::m/input-remaining}])))
 
     (testing ":schema wrap"
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:schema])))
-      (is (thrown? #?(:clj Exception, :cljs js/Error) (m/validator [:schema [:* string?] [:* int?]])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:schema])))
+      (is (thrown? #?(:cljs js/Error, :default Exception) (m/validator [:schema [:* string?] [:* int?]])))
 
       (let [s [:* [:schema [:* string?]]]]
         (are [v errs]
@@ -1984,7 +1984,7 @@
                                 "bools" [:+ boolean?]}}
             [:* [:cat "ints" "bools"]]]
            [1 true 2 2 false]))
-      (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error) #":malli.core/potentially-recursive-seqex"
+      (is (thrown-with-msg? #?(:cljs js/Error, :default Exception) #":malli.core/potentially-recursive-seqex"
                             (m/validator
                              [:schema {:registry {::ints [:cat int? [:ref ::ints]]}}
                               ::ints])))
@@ -1993,14 +1993,14 @@
             ::ints]
            [[1 2 3]]))
       ;; A bit undesirable, but intentional:
-      (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error) #":malli.core/potentially-recursive-seqex"
+      (is (thrown-with-msg? #?(:cljs js/Error, :default Exception) #":malli.core/potentially-recursive-seqex"
                             (m/validator
                              [:schema {:registry {::boll [:cat boolean?]}}
                               [:* [:ref ::boll]]]))))))
 
 (deftest multi-dispatch-without-sci-test
   ;; malli.cherry replaces m/eval and ignores ::m/disable-sci, nothing to test there
-  (when (try (m/eval 'inc {::m/disable-sci true}) false (catch #?(:clj Exception, :cljs js/Error) _ true))
+  (when (try (m/eval 'inc {::m/disable-sci true}) false (catch #?(:cljs js/Error, :default Exception) _ true))
     (testing "dispatch that needs sci fails with ::m/invalid-dispatch-property when sci is not available #918"
       (doseq [dispatch ["type" 'type '(fn [x] (get x "type"))]]
         (let [e (try (m/schema [:multi {:dispatch dispatch}
@@ -2008,7 +2008,7 @@
                                 [::m/default :string]]
                                {::m/disable-sci true})
                      nil
-                     (catch #?(:clj Exception, :cljs js/Error) e e))]
+                     (catch #?(:cljs js/Error, :default Exception) e e))]
           (is (= ::m/invalid-dispatch-property (-> e ex-data :type)))
           (is (= {:dispatch dispatch, :reason ::m/sci-not-available} (-> e ex-data :data))))))))
 
@@ -2144,7 +2144,7 @@
 
   (testing "invalid entry"
     (is (thrown-with-msg?
-         #?(:clj Exception, :cljs js/Error) #":malli.core/invalid-entry"
+         #?(:cljs js/Error, :default Exception) #":malli.core/invalid-entry"
          (m/schema [:map {:registry {:kikka :int}} :int])))))
 
 (deftest simple-schemas
@@ -2505,7 +2505,7 @@
     [:cat {:registry {:named [:cat string? int?]}} [:repeat {:min 5 :max 15} :named]] [10 30]
     [:cat {:registry {:named [:cat string? int?]}} [:repeat {:min 5 :max 15} [:schema :named]]] [5 15])
 
-  (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error) #":malli.core/potentially-recursive-seqex"
+  (is (thrown-with-msg? #?(:cljs js/Error, :default Exception) #":malli.core/potentially-recursive-seqex"
                         (m/-regex-min-max
                          (m/schema [:cat {:registry {::ints [:cat int? [:ref ::ints]]}}
                                     ::ints])
@@ -2570,7 +2570,7 @@
 
       (testing "using generative testing"
         (is (false? (m/validate schema2 single-arity)))
-        #?(:clj (is (false? (m/validate schema2 (fn [x] x)))))
+        #?@(:cljs [], :default [(is (false? (m/validate schema2 (fn [x] x))))])
         (is (true? (validate-times function-schema-validation-times schema2 valid-f)))
         (is (false? (m/validate schema2 (fn [x y] (str x y)))))
 
@@ -2621,7 +2621,7 @@
 
       (testing "using generative testing"
         (is (false? (m/validate schema2 single-arity)))
-        #?(:clj (is (false? (m/validate schema2 (fn [x] x)))))
+        #?@(:cljs [], :default [(is (false? (m/validate schema2 (fn [x] x))))])
         (is (true? (validate-times function-schema-validation-times schema2 valid-f)))
         (is (false? (m/validate schema2 (fn [x y] (str x y)))))
 
@@ -2668,7 +2668,7 @@
                                                               [:=> [:cat :int] :int]])))))
     (doseq [s [[:function :cat]]]
       (is (thrown-with-msg?
-           #?(:clj Exception, :cljs js/Error)
+           #?(:cljs js/Error, :default Exception)
            #":malli.core/non-function-childs"
            (m/schema s))))
 
@@ -2687,7 +2687,7 @@
                   [:-> nil?]
                   [:=> :cat nil?]]]]
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/duplicate-arities"
              (m/schema s))))
 
@@ -2696,7 +2696,7 @@
                   [:=> [:cat [:? nil?]] nil?]
                   [:=> [:cat [:? nil?] [:? nil?]] nil?]]]]
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/multiple-varargs"
              (m/schema s)))))
 
@@ -2714,10 +2714,10 @@
           (is (true? (m/validate schema1 #{}))))
 
         (testing "using generative testing"
-          #?(:clj (is (false? (m/validate schema2 identity))))
+          #?@(:cljs [], :default [(is (false? (m/validate schema2 identity)))])
 
           (is (false? (m/validate schema2 single-arity)))
-          #?(:clj (is (false? (m/validate schema2 (fn [x] x)))))
+          #?@(:cljs [], :default [(is (false? (m/validate schema2 (fn [x] x))))])
           (is (true? (validate-times function-schema-validation-times schema2 valid-f)))
           (is (false? (m/validate schema2 (fn [x y] (str x y)))))
 
@@ -2792,7 +2792,7 @@
                   (is (= "2" (fn 2)))
 
                   (is (thrown-with-msg?
-                       #?(:clj Exception, :cljs js/Error)
+                       #?(:cljs js/Error, :default Exception)
                        #":malli.core/invalid-guard"
                        (fn "0"))))))))
 
@@ -2839,9 +2839,9 @@
 
 (deftest function-schema-registry-test
   (swap! @#'m/-function-schemas* update :clj dissoc 'malli.core-test)
-  (let [prior-function-schemas (m/function-schemas #?(:cljs :cljs :clj :clj))
+  (let [prior-function-schemas (m/function-schemas #?(:cljs :cljs :default :clj))
         _ (m/=> function-schema-registry-test-fn [:=> :cat :nil])
-        new-function-schemas (m/function-schemas #?(:cljs :cljs :clj :clj))
+        new-function-schemas (m/function-schemas #?(:cljs :cljs :default :clj))
         this-ns-schemas (get new-function-schemas 'malli.core-test)
         fn-schema (get this-ns-schemas 'function-schema-registry-test-fn)]
     (is (= (inc (count prior-function-schemas)) (count new-function-schemas)))
@@ -2855,15 +2855,15 @@
       (let [pow2 (m/-instrument {:schema [:=> [:cat :int] int<=6]} (fn [x] (* x x)))]
         (is (= 4 (pow2 2)))
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/invalid-input"
              (pow2 "2")))
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/invalid-output"
              (pow2 4)))
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/invalid-arity"
              (pow2 4 2)))))
 
@@ -2925,7 +2925,7 @@
         (is (m/validate int<=6 (pow2 100)))
         (is (m/validate int<=6 (pow2 100 100)))
         (is (thrown-with-msg?
-             #?(:clj Exception, :cljs js/Error)
+             #?(:cljs js/Error, :default Exception)
              #":malli.core/invalid-arity"
              (pow2 100 100 100)))))))
 
@@ -3197,16 +3197,16 @@
         (is (= {:x :kikka} (m/coerce schema {:x :kikka} nil)))
         (is (= {:x :kikka} (m/coerce schema {:x :kikka} nil nil))))
       (testing "fails"
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/coerce schema {:x "kikka"})))
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/coerce schema {:x "kikka"} nil)))
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/coerce schema {:x "kikka"} nil nil)))))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/coerce schema {:x "kikka"})))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/coerce schema {:x "kikka"} nil)))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/coerce schema {:x "kikka"} nil nil)))))
     (testing "with transformer"
       (testing "success"
         (is (= {:x :kikka} (m/coerce schema {:x "kikka"} mt/string-transformer)))
         (is (= {:x :kikka} (m/coerce schema {:x "kikka"} mt/string-transformer nil))))
       (testing "fails"
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/coerce schema {:x 123} mt/string-transformer)))
-        (is (thrown? #?(:clj Exception, :cljs js/Error) (m/coerce schema {:x 123} mt/string-transformer nil)))))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/coerce schema {:x 123} mt/string-transformer)))
+        (is (thrown? #?(:cljs js/Error, :default Exception) (m/coerce schema {:x 123} mt/string-transformer nil)))))
     (testing "cps"
       (let [result (atom nil)
             respond #(swap! result assoc :respond %)
@@ -3573,9 +3573,8 @@
       (is (= ::m/invalid
              (parse [:every [:orn [:l :int] [:r :boolean]]]
                     (interleave (range 10) (cycle [true false nil])))))
-      (doseq [coerce [#'identity #?(:clj #'eduction
-                                    ;;TODO :cljs ?
-                                    )]]
+      (doseq [coerce [#'identity #?@(:cljs [] ;;TODO :cljs ?
+                                     :default [#'eduction])]]
         (testing coerce
           (let [bad-but-too-big (coerce
                                  (concat (interleave (range 1000) (cycle [true false]))
@@ -3605,9 +3604,9 @@
 
 (deftest catch-infinitely-expanding-schema
   (is (thrown-with-msg?
-        #?(:clj Exception, :cljs js/Error)
-        #?(:clj #":malli\.core/infinitely-expanding-schema"
-           :cljs #":malli\.core/invalid-schema")
+        #?(:cljs js/Error, :default Exception)
+        #?(:cljs #":malli\.core/invalid-schema"
+           :default #":malli\.core/infinitely-expanding-schema")
         (m/schema [(m/schema :any)]))))
 
 (deftest eduction-test

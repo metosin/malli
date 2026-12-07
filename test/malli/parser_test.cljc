@@ -12,8 +12,8 @@
             [malli.transform :as mt]
             [malli.util :as mu]
             #?(:clj [malli.test-macros :refer [when-env]]))
-  #?(:clj  (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))
-     :cljs (:require-macros [malli.test-macros :refer [when-env]])))
+  #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])
+     :default (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))))
 
 (defn simple-parser? [s] (boolean (:simple-parser (m/-parser-info (m/schema s) nil))))
 
@@ -173,7 +173,7 @@
   (is (m/parser [:and [:map [:left [:orn [:one :int]]]] [:map]]))
   (is (m/parser [:and [:map] [:map [:left [:orn [:one :int]]]]]))
   (is (thrown-with-msg?
-        #?(:clj Exception, :cljs js/Error)
+        #?(:cljs js/Error, :default Exception)
         #":malli\.core/and-schema-multiple-transforming-parsers"
         (m/parser [:and [:map [:left [:orn [:one :int]]]] [:map [:right [:orn [:one :int]]]]])))
   (is (-> (m/schema [:vector :int]) (m/-parser-info nil) :simple-parser))

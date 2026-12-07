@@ -1,5 +1,6 @@
 (ns malli.generator-test
-  (:require [clojure.test :refer [are deftest is testing]]
+  (:require [clojure.math :as math]
+            [clojure.test :refer [are deftest is testing]]
             [clojure.test.check.clojure-test :refer [defspec]]
             [clojure.test.check.generators :as gen]
             [clojure.test.check :refer [quick-check]]
@@ -8,8 +9,8 @@
             [malli.generator :as mg]
             [malli.json-schema-test :as json-schema-test]
             [malli.util :as mu]
-            #?(:clj  [malli.test-macros :refer [when-env]]
-               :cljs ["@js-joda/timezone/dist/js-joda-timezone-10-year-range"]))
+            #?(:cljs ["@js-joda/timezone/dist/js-joda-timezone-10-year-range"]
+               :default [malli.test-macros :refer [when-env]]))
   #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])))
 
 (defn shrink [?schema]
@@ -55,10 +56,6 @@
     (testing (str s " properties")
       (let [infinity? #(or (= % ##Inf)
                            (= % ##-Inf))
-            NaN? (fn [x]
-                   (#?(:clj  Double/isNaN
-                       :cljs js/isNaN)
-                            x))
             special? #(or (NaN? %)
                           (infinity? %))
             valid? (m/validator s)
@@ -202,7 +199,7 @@
 
   (testing "no generator"
     (is (thrown-with-msg?
-         #?(:clj Exception, :cljs js/Error)
+         #?(:cljs js/Error, :default Exception)
          #":malli.generator/no-generator"
          (mg/generate [:fn '(fn [x] (<= 0 x 10))]))))
 
@@ -211,11 +208,11 @@
    (testing "sci not available"
      (let [schema (m/schema [:string {:gen/fmap '(partial str "kikka_")}] {::m/disable-sci true})]
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (mg/generator schema)))
        (is (thrown-with-msg?
-            #?(:clj Exception, :cljs js/Error)
+            #?(:cljs js/Error, :default Exception)
             #":malli.core/sci-not-available"
             (mg/generator [:string {:gen/fmap '(partial str "kikka_")}] {::m/disable-sci true})))
        (testing "direct options win"
@@ -333,7 +330,7 @@
 
   (testing "invalid properties"
     (are [schema]
-      (thrown? #?(:clj Exception, :cljs js/Error) (mg/sample schema {:size 1000}))
+      (thrown? #?(:cljs js/Error, :default Exception) (mg/sample schema {:size 1000}))
 
       ;; :gen/min less than :min
       [:vector {:min 11, :gen/min 10, :max 100, :gen/max 20} int?]
@@ -711,11 +708,11 @@
 
 (deftest infinite-generator-test
   ;; equivalent to :never, which is infinite
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (mg/generate [:schema {:registry {::a [:ref ::a]}}
                              [:ref ::a]])))
   ;; equivalent to [:tuple :never], which is infinite
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (mg/generate [:schema {:registry {::a [:tuple [:ref ::a]]}}
                              [:ref ::a]])))
   ;; equivalent to [:maybe :never] == [:maybe [:maybe :never]] == ..., which is just :nil
@@ -825,7 +822,7 @@
                     [:schema {:registry {::cons [:maybe [:tuple pos-int? [:ref ::cons]]]}}
                      ::cons]
                     {:seed 0
-                     :size (Math/pow 10 size-pow)}))))))))
+                     :size (math/pow 10 size-pow)}))))))))
 
 ;; tests gen/sized usage
 (deftest generator-min-only-test
@@ -894,7 +891,7 @@
     (try (mg/generate [:schema {:registry {::rec [:map-of {:min 1} [:ref ::rec] [:ref ::rec]]}} [:ref ::rec]]
                       {:seed 0})
          (is false)
-         (catch #?(:clj Exception, :cljs js/Error) e
+         (catch #?(:cljs js/Error, :default Exception) e
            (is (re-find #":malli\.generator/unsatisfiable-schema"
                         (ex-message e)))
            (is (= [:ref :malli.generator-test/rec] (-> e ex-data :data :schema m/form))))))
@@ -997,8 +994,8 @@
 (defn alphanumeric-char? [c]
   {:pre [(char? c)]}
   (let [int (fn [c]
-              #?(:clj (int c)
-                 :cljs (.charCodeAt c 0)))
+              #?(:cljs (.charCodeAt c 0)
+                 :default (int c)))
         i (int c)]
     (or (<= (int \a) i (int \z))
         (<= (int \A) i (int \Z))
@@ -1062,19 +1059,19 @@
 
 (deftest such-that-generator-failure-test
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.generator/such-that-failure"
        (mg/generate [:not :any])))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.generator/distinct-generator-failure"
        (mg/generate [:set {:min 2} [:= 1]])))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.generator/distinct-generator-failure"
        (mg/generate [:map-of {:min 2} [:= 1] :any])))
   (is (thrown-with-msg?
-       #?(:clj Exception, :cljs js/Error)
+       #?(:cljs js/Error, :default Exception)
        #":malli\.generator/such-that-failure"
        (mg/generate [:and pos? neg?]))))
 
@@ -1146,7 +1143,7 @@
       (is (every? (m/validator schema) (mg/sample schema {:seed 0 :size 100})))
       (is (m/validate schema (shrink schema)))))
   (testing "unsatisfiable"
-    (is (thrown? #?(:clj Exception, :cljs js/Error) (mg/generate [:> ##Inf])))))
+    (is (thrown? #?(:cljs js/Error, :default Exception) (mg/generate [:> ##Inf])))))
 
 (deftest empty?-generator-test
   (is (every? empty? (mg/sample empty?))))

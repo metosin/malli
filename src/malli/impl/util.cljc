@@ -5,9 +5,9 @@
 
 (def ^:const +max-size+ #?(:clj Long/MAX_VALUE, :cljs (.-MAX_VALUE js/Number)))
 
-(defn -entry [k v] #?(:clj (MapEntry. k v), :cljs (MapEntry. k v nil)))
+(defn -entry [k v] #?(:cljs (MapEntry. k v nil), :default (MapEntry. k v)))
 
-(defn -invalid? [x] #?(:clj (identical? x :malli.core/invalid), :cljs (keyword-identical? x :malli.core/invalid)))
+(defn -invalid? [x] #?(:cljs (keyword-identical? x :malli.core/invalid), :default (identical? x :malli.core/invalid)))
 (defn -map-valid [f v] (if (-invalid? v) v (f v)))
 (defn -map-invalid [f v] (if (-invalid? v) (f v) v))
 (defn -reduce-kv-valid [f init coll] (reduce-kv (comp #(-map-invalid reduced %) f) init coll))
@@ -28,7 +28,7 @@
                          (loop [n 0] (when (.hasNext iter) (aset oa n (f (.next iter))) (recur (unchecked-inc n))))
                          #?(:bb  (vec oa)
                             :clj (LazilyPersistentVector/createOwning oa))) []))
-             :cljs (into [] (map f) os))))
+             :default (into [] (map f) os))))
 
 #?(:clj
    (defn ^:no-doc -run [^Runnable f ms]

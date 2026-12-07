@@ -8,17 +8,17 @@
 (set! *assert* true)
 
 (deftest assert-throws-test
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert :int "42" )))
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert int? "42" )))
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert string? 42)))
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert int? nil)))
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert [:map [:a int?]] {:a "42"})))
-  (is (thrown? #?(:clj Exception, :cljs js/Error)
+  (is (thrown? #?(:cljs js/Error, :default Exception)
                (assert ::invalid-schema 42))))
 
 (deftest assert-checked-and-does-not-throw

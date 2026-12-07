@@ -1148,5 +1148,59 @@
   (testing "unsatisfiable"
     (is (thrown? #?(:clj Exception, :cljs js/Error) (mg/generate [:> ##Inf])))))
 
+(deftest double-bounds-generator-test
+  (let [max-double #?(:clj Double/MAX_VALUE :cljs js/Number.MAX_VALUE)]
+    (testing "infinite and extreme bounds"
+      (doseq [[schema expected]
+              [;; #1133
+               [[:double {:min ##Inf}] #{##Inf}]
+               [[:double {:max ##-Inf}] #{##-Inf}]
+               [[:float {:min ##Inf}] #{##Inf}]
+               [[:>= ##Inf] #{##Inf}]
+               [[:<= ##-Inf] #{##-Inf}]
+               [[:double {:min ##-Inf}] nil]
+               [[:double {:max ##Inf}] nil]
+               [[:double {:min ##-Inf :max ##Inf}] nil]
+               [[:double {:min 1 :max ##Inf}] nil]
+               [[:double {:min ##-Inf :max -1}] nil]
+               [[:double {:min ##Inf :max ##Inf}] #{##Inf}]
+               [[:double {:min ##-Inf :max ##-Inf}] #{##-Inf}]
+               ;; #1128
+               [[:<= (- max-double)] #{(- max-double)}]
+               [[:double {:max (- max-double)}] #{(- max-double)}]
+               [[:>= max-double] #{max-double}]
+               [[:double {:min max-double}] #{max-double}]
+               [[:double {:min 1.5 :max 1.5}] #{1.5}]]]
+        (testing (pr-str schema)
+          (let [values (mg/sample schema {:seed 0 :size 100})]
+            (is (every? (m/validator schema) values))
+            (when expected (is (every? expected values)))
+            (is (m/validate schema (shrink schema)))))))
+    (testing "unsatisfiable bounds"
+      (doseq [schema [;; #1133
+                      [:< ##-Inf]
+                      [:> ##Inf]
+                      [:double {:min ##Inf :max 1}]
+                      [:double {:min 2 :max 1}]
+                      ;; #1130
+                      [:>= ##NaN]
+                      [:> ##NaN]
+                      [:< ##NaN]
+                      [:<= ##NaN]
+                      [:double {:max ##NaN}]
+                      [:double {:min ##NaN}]
+                      [:float {:min ##NaN}]]]
+        (testing (pr-str schema)
+          (is (not-any? (m/validator schema) [##-Inf (- max-double) -1.0 0.0 1.0 1.5 max-double ##Inf]))
+          (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
+                                #":malli\.generator/unsatisfiable-schema"
+                                (mg/generate schema {:seed 0}))))))
+    (testing "unsatisfiable :gen/min and :gen/max"
+      (is (thrown-with-msg? #?(:clj Exception, :cljs js/Error)
+                            #":malli\.generator/unsatisfiable-schema"
+                            (mg/generate [:double {:gen/min 2 :gen/max 1}] {:seed 0}))))
+    (testing "unsatisfiable bounds are skipped by :or"
+      (is (every? int? (mg/sample [:or [:double {:min 2 :max 1}] [:>= ##NaN] :int] {:seed 0}))))))
+
 (deftest empty?-generator-test
   (is (every? empty? (mg/sample empty?))))

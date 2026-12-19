@@ -1967,6 +1967,20 @@
 
 (def ^:dynamic ^:private *ref-validators* {})
 
+;; the validator of a ref, with recursive references to the same schema tied to it
+(defn- -ref-validator [id id->validator rf]
+  (let [knot (atom nil)
+        rec #(@knot %)
+        ->validator (fn []
+                      (or @knot
+                          (let [f (binding [*ref-validators* (assoc id->validator id rec)]
+                                    (-validator (rf)))]
+                            (compare-and-set! knot nil f) ;; tie the knot (once), rec now callable
+                            @knot)))]
+    (if true #_lazy ;; lazily compute until -validator is cheaper
+      #((->validator) %)
+      (->validator))))
+
 (defn -ref-schema
   ([]
    (-ref-schema nil))
@@ -2002,17 +2016,8 @@
              (let [id (-identify-ref-schema this)
                    id->validator *ref-validators*]
                (or (id->validator id)
-                   (let [knot (atom nil)
-                         rec #(@knot %)
-                         ->validator (fn []
-                                       (or @knot
-                                           (let [f (binding [*ref-validators* (assoc id->validator id rec)]
-                                                     (-validator (rf)))]
-                                             (compare-and-set! knot nil f) ;; tie the knot (once), rec now callable
-                                             @knot)))]
-                     (if true #_lazy ;; lazily compute until -validator is cheaper
-                       #((->validator) %)
-                       (->validator))))))
+                   ;; one validator per instance, so a ref schema used in many places is compiled once
+                   (-lookup-or-update-cache cache ::validator (fn [] (-ref-validator id id->validator rf))))))
            (-explainer [_ path]
              (let [explainer (-memoize (fn [] (-explainer (rf) (into path [0 0]))))]
                (fn [x in acc] ((explainer) x in acc))))

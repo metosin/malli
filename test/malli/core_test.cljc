@@ -3715,3 +3715,20 @@
     (is (= @count-into-schemas 3)) ;; was 6
     (is (m/coerce ConsCell [1 [2 [3 [4 [1 [2 [3 [4 nil]]]]]]]]))
     (is (= @count-into-schemas 3)))) ;; was 10
+
+(deftest ref-validator-shared-test
+  (let [registry (merge (m/default-schemas) {::tree [:or :int [:vector [:ref ::tree]]]})
+        ref (m/schema [:ref ::tree] {:registry registry})]
+    (testing "a ref schema gives the same validator to every schema that holds it"
+      (is (identical? (m/-validator ref) (m/-validator ref))))
+    (testing "schemas that share a ref validate as before"
+      (let [v1 (m/validator [:map [:a ref] [:b ref]] {:registry registry})
+            v2 (m/validator [:tuple ref ref] {:registry registry})]
+        (is (true? (v1 {:a 1, :b [2 [3]]})))
+        (is (false? (v1 {:a 1, :b [:x]})))
+        (is (true? (v2 [[1] 2])))
+        (is (false? (v2 ["x" 2])))))
+    (testing "recursive refs still validate"
+      (let [v (m/validator ref)]
+        (is (true? (v [1 [2 [3 [4]]]])))
+        (is (false? (v [1 [2 ["x"]]])))))))

@@ -92,7 +92,29 @@
 (defn- gen-tuple [gens] (or (some -unreachable gens) (apply gen/tuple gens)))
 (defn- gen-maybe [g] (if (-unreachable-gen? g) nil-gen (gen/one-of [nil-gen g])))
 (def ^:private double-default {:infinite? false, :NaN? false})
-(defn- gen-double [opts] (gen/double* (-> (into double-default opts) (update :min #(some-> % double)) (update :max #(some-> % double)))))
+(def ^:private max-double #?(:clj Double/MAX_VALUE, :cljs js/Number.MAX_VALUE))
+(defn- -NaN? [x] #?(:clj (Double/isNaN x), :cljs (js/isNaN x)))
+
+(defn- gen-double
+  "Generator of doubles within the optional inclusive bounds :min and :max.
+  Unlike `gen/double*`, the bounds can be infinite or NaN, and the range can be empty."
+  [{:keys [min max] :as opts} options]
+  (let [min (some-> min double)
+        max (some-> max double)
+        ;; an infinite bound on the open side is no bound
+        min (when-not (= min ##-Inf) min)
+        max (when-not (= max ##Inf) max)]
+    (cond
+      ;; nothing compares with ##NaN
+      (or (some-> min -NaN?) (some-> max -NaN?)) (-never-gen options)
+      (and min max (< max min)) (-never-gen options)
+      (= min ##Inf) (gen/return ##Inf)
+      (= max ##-Inf) (gen/return ##-Inf)
+      (and min (= min max)) (gen/return min)
+      ;; gen/double* never generates (- max-double) (its largest block ends one ulp short),
+      ;; so its such-that can't find the only finite double <= it
+      (= max (- max-double)) (gen/return max)
+      :else (gen/double* (assoc (into double-default opts) :min min :max max)))))
 
 (defn- -next-up
   "Smallest double greater than the finite double x, or ##Inf if there is none."
@@ -106,10 +128,9 @@
   [x options]
   (let [x (double x)]
     (cond
-      (or (not= x x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
-      (= x ##-Inf) (gen-double {})
-      :else (let [min (-next-up x)]
-              (if (= min ##Inf) (gen/return ##Inf) (gen-double {:min min}))))))
+      (or (-NaN? x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
+      (= x ##-Inf) (gen-double {} options)
+      :else (gen-double {:min (-next-up x)} options))))
 
 (defn- gen-vector [{:keys [min max]} g]
   (cond
@@ -390,12 +411,11 @@
     (gen/elements es)))
 
 (defn- double-gen [schema options]
-  (gen/double* (merge (let [props (m/properties schema options)]
-                        {:infinite? (get props :gen/infinite? false)
-                         :NaN? (get props :gen/NaN? false)})
-                      (-> (-min-max schema options)
-                          (update :min #(some-> % double))
-                          (update :max #(some-> % double))))))
+  (gen-double (merge (let [props (m/properties schema options)]
+                       {:infinite? (get props :gen/infinite? false)
+                        :NaN? (get props :gen/NaN? false)})
+                     (-min-max schema options))
+              options))
 
 (defmulti -schema-generator (fn [schema options] (m/type schema options)) :default ::default)
 
@@ -403,13 +423,13 @@
 
 (defmethod -schema-generator 'empty? [_ _] (ga/gen-for-pred empty?))
 (defmethod -schema-generator :> [schema options] (gen-double-above (-child schema options) options))
-(defmethod -schema-generator :>= [schema options] (gen-double {:min (-child schema options)}))
+(defmethod -schema-generator :>= [schema options] (gen-double {:min (-child schema options)} options))
 (defmethod -schema-generator :< [schema options] (gen-fmap - (gen-double-above (- (double (-child schema options))) options)))
-(defmethod -schema-generator :<= [schema options] (gen-double {:max (-child schema options)}))
+(defmethod -schema-generator :<= [schema options] (gen-double {:max (-child schema options)} options))
 (defmethod -schema-generator := [schema options] (gen/return (-child schema options)))
 (defmethod -schema-generator :not= [schema options] (gen-such-that schema #(not= % (-child schema options)) gen/any-printable))
-(defmethod -schema-generator 'pos? [_ options] (gen/one-of [(gen-double {:min 0.00001}) (gen-fmap inc gen/nat)]))
-(defmethod -schema-generator 'neg? [_ options] (gen/one-of [(gen-double {:max -0.00001}) (gen-fmap (comp dec -) gen/nat)]))
+(defmethod -schema-generator 'pos? [_ options] (gen/one-of [(gen-double {:min 0.00001} options) (gen-fmap inc gen/nat)]))
+(defmethod -schema-generator 'neg? [_ options] (gen/one-of [(gen-double {:max -0.00001} options) (gen-fmap (comp dec -) gen/nat)]))
 (defmethod -schema-generator :not [schema options] (gen-such-that schema (m/validator schema options) (ga/gen-for-pred any?)))
 (defmethod -schema-generator :and [schema options] (-and-gen schema options))
 (defmethod -schema-generator :andn [schema options] (-and-gen (m/into-schema :and (m/properties schema) (map last (m/children schema)) (m/options schema)) options))

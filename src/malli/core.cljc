@@ -640,7 +640,8 @@
                                   (assoc m k (t (val entry)))
                                   m)) x ts))))
 
-(defn -tuple-transformer [ts] (fn [x] (reduce-kv -update x ts)))
+(defn -tuple-transformer [ts]
+  (fn [x] (reduce-kv (fn [x i t] (if (contains? x i) (-update x i t) x)) x ts)))
 
 (defn -collection-transformer [t empty]
   #?(:bb   (fn [x] (into (when x empty) (map t) x))

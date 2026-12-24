@@ -3715,3 +3715,87 @@
     (is (= @count-into-schemas 3)) ;; was 6
     (is (m/coerce ConsCell [1 [2 [3 [4 [1 [2 [3 [4 nil]]]]]]]]))
     (is (= @count-into-schemas 3)))) ;; was 10
+
+(deftest ref-schema-shadowing-and-deep-recursion-test
+  (testing "local registry shadowing across validator, decoder, parser, explainer, and generator"
+    (let [k ::item
+          schema (m/schema [:schema {:registry {k [:tuple :int [:schema {:registry {k :boolean}} [:ref k]]]}}
+                            [:ref k]])
+          vec-schema (m/schema [:vector [:schema {:registry {k [:tuple :int [:schema {:registry {k [:orn [:b :boolean]]}}
+                                                                            [:ref k]]]}}
+                                         [:ref k]]])]
+      (is (true? (m/validate schema [1 true])))
+      (is (false? (m/validate schema [1 2])))
+      (is (= [1 true] (m/decode schema ["1" "true"] mt/string-transformer)))
+      (is (= [[1 (m/tag :b true)]] (m/parse vec-schema [[1 true]])))
+      (is (= ::m/invalid (m/parse vec-schema [[1 2]])))
+      (is (seq (:errors (m/explain schema [1 2]))))
+      (is (true? (m/validate schema (mg/generate schema {:seed 0}))))))
+  (testing "deep (>8) mutually recursive ref chains"
+    (let [reg (into {::r10 [:or :int [:tuple :keyword [:ref ::r0]]]}
+                    (for [i (range 10)]
+                      [(keyword (namespace ::r0) (str "r" i))
+                       [:or :int [:tuple :keyword [:ref (keyword (namespace ::r0) (str "r" (inc i)))]]]]))
+          schema (m/schema [:schema {:registry reg} [:ref ::r0]])
+          encoded ["a" ["b" ["c" ["d" ["e" ["f" ["g" ["h" ["i" ["j" ["k" ["l" 1]]]]]]]]]]]]
+          valid [:a [:b [:c [:d [:e [:f [:g [:h [:i [:j [:k [:l 1]]]]]]]]]]]]
+          invalid [:a [:b [:c [:d [:e [:f [:g [:h [:i [:j [:k [:l "bad"]]]]]]]]]]]]]
+      (is (true? (m/validate schema valid)))
+      (is (false? (m/validate schema invalid)))
+      (is (= valid (m/decode schema encoded mt/json-transformer)))
+      (is (= [valid] (m/parse [:vector schema] [valid])))
+      (is (= ::m/invalid (m/parse [:vector schema] [invalid])))
+      (is (true? (m/validate schema (mg/generate schema {:seed 0}))))))
+  (testing "recursive ref with nil registry scope (as in var-registry)"
+    (let [schemas (assoc (m/default-schemas) ::node [:or :int [:tuple :keyword [:ref ::node]]])
+          nil-scope-reg (reify mr/Registry
+                          (-schema [_ type] (get schemas type))
+                          (-schemas [_] nil))
+          schema (m/schema [:ref ::node] {:registry nil-scope-reg})
+          vec-schema (m/schema [:vector [:ref ::node]] {:registry nil-scope-reg})]
+      (is (true? (m/validate schema [:a [:b 1]])))
+      (is (false? (m/validate schema [:a [:b "bad"]])))
+      (is (= [:a [:b 1]] (m/decode schema ["a" ["b" 1]] mt/json-transformer)))
+      (is (= [[:a [:b 1]]] (m/parse vec-schema [[:a [:b 1]]])))
+      (is (true? (m/validate schema (mg/generate schema {:seed 0})))))))
+
+#?(:bb nil ;; Babashka doesn't support reifying Object / IHashEq
+   :clj
+   (deftest ref-schema-distinct-names-skip-scope-compare-and-hash-test
+     (let [calls (atom 0)
+           make-probe (fn []
+                        (reify
+                          Object
+                          (equals [_ _] (swap! calls inc) true)
+                          (hashCode [_] (swap! calls inc) 1)
+                          clojure.lang.IHashEq
+                          (hasheq [_] (swap! calls inc) 1)))
+           depth 10
+           ref-names (mapv #(keyword "malli.core-test" (str "chain-" %)) (range (inc depth)))
+           local (assoc (into {} (for [i (range depth)]
+                                   [(ref-names i) [:tuple :int [:ref (ref-names (inc i))]]]))
+                        (ref-names depth) :int)
+           base-schemas (merge (m/default-schemas) local)
+           reg (reify mr/Registry
+                 (-schema [_ type] (get base-schemas type))
+                 (-schemas [_] (assoc base-schemas ::probe (make-probe))))
+           schema (m/schema [:ref (ref-names 0)] {:registry reg})
+           encoded (reduce (fn [acc i] [(str i) acc]) "99" (reverse (range depth)))
+           valid (reduce (fn [acc i] [i acc]) 99 (reverse (range depth)))]
+       (testing "validator"
+         (reset! calls 0)
+         (is (true? ((m/validator schema) valid)))
+         (is (zero? @calls)))
+       (testing "decoder"
+         (reset! calls 0)
+         (is (= valid ((m/decoder schema mt/string-transformer) encoded)))
+         (is (zero? @calls)))
+       (testing "parser"
+         (reset! calls 0)
+         (let [vec-schema (m/schema [:vector [:ref (ref-names 0)]] {:registry reg})]
+           (is (= [valid] ((m/parser vec-schema) [valid]))))
+         (is (zero? @calls)))
+       (testing "generator"
+         (reset! calls 0)
+         (is (true? (m/validate schema (mg/generate schema {:seed 0}))))
+         (is (zero? @calls))))))

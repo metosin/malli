@@ -1266,9 +1266,9 @@
                                                       (if simple m (merge (select-keys m (keys keyset)) m')))))))
                                         closed
                                         (cons (fn [m]
-                                                (reduce
-                                                 (fn [m k] (if (contains? keyset k) m (reduced (reduced ::invalid))))
-                                                 m (keys m)))))]
+                                                (reduce-kv
+                                                 (fn [m k _] (if (contains? keyset k) m (reduced (reduced ::invalid))))
+                                                 m m))))]
                           (fn [x] (if (ok? x) (reduce (fn [m parser] (parser m)) x parsers) ::invalid))))]
          ^{:type ::schema}
          (reify
@@ -1294,7 +1294,7 @@
                                 default-validator
                                 (conj (fn [m] (default-validator (-dissoc-map-keys m keyset))))
                                 (and closed (not default-validator))
-                                (conj (fn [m] (reduce (fn [acc k] (if (contains? keyset k) acc (reduced false))) true (keys m)))))
+                                (conj (fn [m] (reduce-kv (fn [acc k _] (if (contains? keyset k) acc (reduced false))) true m))))
                    validate (miu/-every-pred validators)]
                (fn [m] (and (pred? m) (validate m)))))
            (-explainer [this path]

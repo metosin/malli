@@ -464,9 +464,19 @@
 (defn- empty-stack? [^ArrayDeque stack] #?(:cljs (zero? (alength stack)), :default (.isEmpty stack)))
 
 (defprotocol ^:private ICache
-  (ensure-cached! [cache f pos regs]))
+  (cache-frame! [cache f regs coll* pos coll k]
+    "Return a new frame, or nil if (f, pos, regs) has already been visited."))
 
-(deftype ^:private CacheEntry [^long hash f ^long pos regs])
+;; A suspended call of `f`, which doubles as its own memoization cache entry.
+;; `coll*` is nil when `f` does not take it (validators, explainers and most
+;; parsers). Hash is ^int on JVM to keep Frame object size at 40 bytes.
+(deftype ^:private Frame [#?(:clj ^int hash :default hash) f regs coll* pos coll k])
+
+(defn- run-frame! [^Frame frame driver]
+  (let [coll* (.-coll* frame)]
+    (if (nil? coll*)
+      ((.-f frame) driver (.-regs frame) (.-pos frame) (.-coll frame) (.-k frame))
+      ((.-f frame) driver (.-regs frame) coll* (.-pos frame) (.-coll frame) (.-k frame)))))
 
 #?(:clj (set! *unchecked-math* true))
 
@@ -476,7 +486,7 @@
   #?(:cljs [^:mutable values, ^:mutable size]
      :default [^:unsynchronized-mutable ^objects values, ^:unsynchronized-mutable ^long size])
   ICache
-  (ensure-cached! [_ f pos regs]
+  (cache-frame! [_ f regs coll* pos* coll k]
     (when (> (unchecked-inc size) (bit-shift-right (alength values) 1)) ; potential new load factor > 0.5
       ;; Rehash:
       (let [capacity* (bit-shift-left (alength values) 1)
@@ -488,7 +498,7 @@
         (let [len (alength values)]
           (loop [i 0]
             (when (< i len)
-              (when-some [^CacheEntry v (aget values i)]
+              (when-some [^Frame v (aget values i)]
                 (loop [i* (bit-and (.-hash v) max-index)
                        collisions 0]
                   (if (aget values* i*)
@@ -503,24 +513,24 @@
 
     (let [capacity (alength values)
           max-index (unchecked-dec capacity)
-          #?@(:clj [pos (.longValue ^Long pos)])
+          pos #?(:clj (.longValue ^Long pos*) :default pos*)
           ;; Unfortunately `hash-combine` hashes its second argument on clj and neither argument on cljs:
           h #?(:bb   (-> (hash f) (hash-combine pos) (hash-combine regs))
                :clj (-> (.hashCode ^Object f) (Util/hashCombine (Murmur3/hashLong pos)) (Util/hashCombine (Util/hash regs)))
                :default (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs))))]
       (loop [i (bit-and h max-index), collisions 0]
-        (if-some [^CacheEntry entry (aget values i)]
-          (or (and (= (.-hash entry) h)
-                   (= (.-f entry) f)
-                   (= (.-pos entry) pos)
-                   (= (.-regs entry) regs))
-              (let [collisions (unchecked-inc collisions)]
-                (recur (bit-and (unchecked-add i collisions) max-index) ; i = (i + collisions) % capacity
-                       collisions)))
-          (do
-            (aset values i (CacheEntry. h f pos regs))
+        (if-some [^Frame entry (aget values i)]
+          (when-not (and (= (.-hash entry) h)
+                         (= (.-f entry) f)
+                         (= #?(:clj (.longValue ^Long (.-pos entry)) :default (.-pos entry)) pos)
+                         (= (.-regs entry) regs))
+            (let [collisions (unchecked-inc collisions)]
+              (recur (bit-and (unchecked-add i collisions) max-index) ; i = (i + collisions) % capacity
+                     collisions)))
+          (let [frame (Frame. #?(:clj (unchecked-int h) :default h) f regs coll* pos* coll k)]
+            (aset values i frame)
             (set! size (unchecked-inc size))
-            false))))))
+            frame))))))
 
 (defn- make-cache [] (Cache. (object-array 2) 0))
 
@@ -536,10 +546,10 @@
   (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
 
   IValidationDriver
-  (noncaching-park-validator! [self validator regs pos coll k] (.push stack #(validator self regs pos coll k)))
+  (noncaching-park-validator! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
   (park-validator! [self validator regs pos coll k]
-    (when-not (ensure-cached! cache validator pos regs)
-      (noncaching-park-validator! self validator regs pos coll k))))
+    (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
+      (.push stack frame))))
 
 (deftype ^:private ParseDriver
   #?(:cljs [^:mutable success, stack, cache, ^:mutable result]
@@ -552,17 +562,17 @@
   (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
 
   IValidationDriver
-  (noncaching-park-validator! [self validator regs pos coll k] (.push stack #(validator self regs pos coll k)))
+  (noncaching-park-validator! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
   (park-validator! [self validator regs pos coll k]
-    (when-not (ensure-cached! cache validator pos regs)
-      (noncaching-park-validator! self validator regs pos coll k)))
+    (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
+      (.push stack frame)))
 
   IParseDriver
   (noncaching-park-transformer! [driver transformer regs coll* pos coll k]
-    (.push stack #(transformer driver regs coll* pos coll k)))
+    (.push stack (Frame. 0 transformer regs coll* pos coll k)))
   (park-transformer! [driver transformer regs coll* pos coll k]
-    (when-not (ensure-cached! cache transformer pos regs)
-      (noncaching-park-transformer! driver transformer regs coll* pos coll k)))
+    (when-some [frame (cache-frame! cache transformer regs coll* pos coll k)]
+      (.push stack frame)))
   (succeed-with! [self v] (succeed! self) (set! result v))
   (success-result [_] result))
 
@@ -578,7 +588,7 @@
                  (loop []
                    (if-some [thunk (pop-thunk! driver)]
                      (do
-                       (thunk)
+                       (run-frame! thunk driver)
                        (or (succeeded? driver) (recur)))
                      false))))))))
 
@@ -595,10 +605,10 @@
   (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
 
   IExplanationDriver
-  (noncaching-park-explainer! [self validator regs pos coll k] (.push stack #(validator self regs pos coll k)))
+  (noncaching-park-explainer! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
   (park-explainer! [self validator regs pos coll k]
-    (when-not (ensure-cached! cache validator pos regs)
-      (noncaching-park-explainer! self validator regs pos coll k)))
+    (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
+      (.push stack frame)))
   (value-path [_ pos] (conj in pos))
   (fail! [_ pos errors*]
     (cond
@@ -620,7 +630,7 @@
             (loop []
               (if-some [thunk (pop-thunk! driver)]
                 (do
-                  (thunk)
+                  (run-frame! thunk driver)
                   (if (succeeded? driver) errors (recur)))
                 (into errors (latest-errors driver))))))
         (conj errors (miu/-error path in schema coll :malli.core/invalid-type))))))
@@ -638,7 +648,7 @@
             (loop []
               (if-some [thunk (pop-thunk! driver)]
                 (do
-                  (thunk)
+                  (run-frame! thunk driver)
                   (if (succeeded? driver) (first (success-result driver)) (recur)))
                 :malli.core/invalid))))
         :malli.core/invalid))))
@@ -656,7 +666,7 @@
             (loop []
               (if-some [thunk (pop-thunk! driver)]
                 (do
-                  (thunk)
+                  (run-frame! thunk driver)
                   (if (succeeded? driver) (success-result driver) (recur)))
                 coll))))
         coll))))

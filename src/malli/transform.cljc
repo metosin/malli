@@ -501,6 +501,10 @@
                                            (some-> more-props (find key)))]
                              (constantly (val e))
                              (some->> schema m/type (get defaults) (#(constantly (% schema)))))))
+         get-child-default (fn [schema more-props]
+                             (or (get-default schema more-props)
+                                 (when (m/-ref-schema? schema)
+                                   (get-default (m/-deref schema) more-props))))
          set-default {:compile (fn [schema _]
                                  (when-some [f (get-default schema nil)]
                                    (fn [x] (if (nil? x) (default-fn schema (f)) x))))}
@@ -508,9 +512,7 @@
                                   (let [defaults (into {}
                                                        (keep (fn [[k {:keys [optional] :as p} v]]
                                                                (when (or (not optional) add-optional-keys)
-                                                                 (when-some [f (or (get-default v p)
-                                                                                   (when (m/-ref-schema? v)
-                                                                                     (get-default (m/-deref v) p)))]
+                                                                 (when-some [f (get-child-default v p)]
                                                                    [k (fn [] (default-fn schema (f)))]))))
                                                        (m/children schema))]
                                     (when (seq defaults)
@@ -522,12 +524,25 @@
                                                (assoc acc k (f))
                                                acc))
                                            x defaults)
-                                          x)))))}]
+                                          x)))))}
+         ;; only missing elements at the end can be added, so stop at the first one without a default
+         add-tuple-defaults {:compile (fn [schema _]
+                                        (let [defaults (mapv (fn [child]
+                                                               (when-some [f (get-child-default child nil)]
+                                                                 (fn [] (default-fn child (f)))))
+                                                             (m/children schema))]
+                                          (when (some some? defaults)
+                                            (fn [x]
+                                              (if (vector? x)
+                                                (reduce
+                                                 (fn [acc f] (if f (conj acc (f)) (reduced acc)))
+                                                 x (drop (count x) defaults))
+                                                x)))))}]
      (transformer
       {:default-decoder set-default
        :default-encoder set-default}
-      {:decoders {:map add-defaults}
-       :encoders {:map add-defaults}}))))
+      {:decoders {:map add-defaults, :tuple add-tuple-defaults}
+       :encoders {:map add-defaults, :tuple add-tuple-defaults}}))))
 
 (defn collection-transformer []
   (let [coders {:vector -sequential-or-set->vector

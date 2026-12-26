@@ -22,6 +22,7 @@ Malli is in well matured [alpha](README.md#alpha).
   * Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128):
     * `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (`##-Inf` likewise), and `{:max (- Double/MAX_VALUE)}` generates
     * `##NaN` bounds and empty ranges like `{:min 2 :max 1}` are unsatisfiable: they throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `:or` skips them
+  * Decoding and encoding a vector that is shorter than its `:tuple` schema no longer adds `nil` elements or throws `IndexOutOfBoundsException` [#578](https://github.com/metosin/malli/issues/578)
 * Performance improvements:
   * Faster `malli.instrument/collect!` (and so `malli.dev/start!`) with many namespaces [#1295](https://github.com/metosin/malli/pull/1295)
 

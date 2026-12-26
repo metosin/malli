@@ -335,17 +335,16 @@
 
 ;; copied to malli.core
 (defn- -identify-ref-schema [schema]
-  {:scope (-> schema m/-options m/-registry mr/-schemas)
-   :name (m/-ref schema)})
+  [(m/-ref schema) (-> schema m/-options m/-registry mr/-schemas)])
 
 (defn -ref-gen [schema options]
-  (let [ref-id (-identify-ref-schema schema)]
-    (or (force (get-in options [::rec-gen ref-id]))
+  (let [[name scope] (-identify-ref-schema schema)]
+    (or (force (some-> options ::rec-gen (get name) (get scope)))
         (let [scalar-ref-gen (delay (-never-gen options))
               dschema (m/deref schema)]
-          (cond->> (generator dschema (assoc-in options [::rec-gen ref-id] scalar-ref-gen))
+          (cond->> (generator dschema (assoc-in options [::rec-gen name scope] scalar-ref-gen))
             (realized? scalar-ref-gen) (gen/recursive-gen
-                                        #(generator dschema (assoc-in options [::rec-gen ref-id] %))))))))
+                                        #(generator dschema (assoc-in options [::rec-gen name scope] %))))))))
 
 (defn -=>-gen [schema options]
   (let [output-generator (generator (:output (m/-function-info schema)) options)]

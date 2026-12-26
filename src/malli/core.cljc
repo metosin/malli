@@ -1962,8 +1962,7 @@
   ;; a better approach might be to accumulate a 'seen' map from name => ?schema
   ;; that we add to every time we deref a ref, and if we expand the same name again
   ;; with the same seen map, it's a cycle.
-  {:scope (-> schema -options -registry mr/-schemas)
-   :name (-ref schema)})
+  [(-ref schema) (-> schema -options -registry mr/-schemas)])
 
 (def ^:dynamic ^:private *ref-validators* {})
 
@@ -1999,14 +1998,14 @@
            (-to-ast [this _] (-to-value-ast this))
            Schema
            (-validator [this]
-             (let [id (-identify-ref-schema this)
+             (let [[name scope :as id] (-identify-ref-schema this)
                    id->validator *ref-validators*]
-               (or (id->validator id)
+               (or (-> id->validator (get name) (get scope))
                    (let [knot (atom nil)
                          rec #(@knot %)
                          ->validator (fn []
                                        (or @knot
-                                           (let [f (binding [*ref-validators* (assoc id->validator id rec)]
+                                           (let [f (binding [*ref-validators* (assoc-in id->validator id rec)]
                                                      (-validator (rf)))]
                                              (compare-and-set! knot nil f) ;; tie the knot (once), rec now callable
                                              @knot)))]
@@ -2019,13 +2018,13 @@
            (-parser [_] (->parser -parser))
            (-unparser [_] (->parser -unparser))
            (-transformer [this transformer method options]
-             (let [key [(-identify-ref-schema this) method]]
-               (or (some-> (get-in options [::ref-transformer-cache key]) clojure.core/deref)
+             (let [[name scope] (-identify-ref-schema this)]
+               (or (some-> options ::ref-transformer-cache (get method) (get name) (get scope) clojure.core/deref)
                    (let [knot (atom nil)
                          this-transformer (-value-transformer transformer this method options)
                          deref-transformer (-memoize
                                             (fn [] (-transformer (rf) transformer method
-                                                                 (assoc-in options [::ref-transformer-cache key] knot))))
+                                                                 (assoc-in options [::ref-transformer-cache method name scope] knot))))
                          f (-intercepting this-transformer (fn [x] (if-some [t (deref-transformer)] (t x) x)))]
                      (compare-and-set! knot nil f)
                      f))))
@@ -2062,11 +2061,10 @@
            (-regex-min-max [this _] (-fail! ::potentially-recursive-seqex this))
            ParserInfo
            (-parser-info [this opts]
-             (let [cycles (::parser-info-cycles opts #{})
-                   ref-id (-identify-ref-schema this)]
-               (if (cycles ref-id)
+             (let [[name scope] (-identify-ref-schema this)]
+               (if (some-> opts ::parser-info-cycles (get name) (get scope))
                  {:simple-parser true}
-                 (-parser-info (-deref this) (assoc opts ::parser-info-cycles (conj cycles ref-id))))))
+                 (-parser-info (-deref this) (assoc-in opts [::parser-info-cycles name scope] true)))))
            #?@(:cljs [IPrintWithWriter (-pr-writer [this writer opts] (-pr-writer-schema this writer opts))]))))
      #?@(:cljs [IPrintWithWriter (-pr-writer [this writer opts] (-pr-writer-into-schema this writer opts))]))))
 

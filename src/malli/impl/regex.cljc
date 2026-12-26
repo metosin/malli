@@ -38,7 +38,8 @@
   #?(:bb  (:import [java.util ArrayDeque])
      :clj (:import [java.util ArrayDeque]
                    [clojure.lang Util Murmur3]
-                   [java.lang.reflect Array])))
+                   [java.lang.reflect Array])
+     :cljr (:import [System.Collections ArrayList])))
 
 ;;;; # Driver Protocols
 
@@ -459,7 +460,16 @@
 
 ;;;; # Shared Drivers
 
-(defn- make-stack [] #?(:clj (ArrayDeque.), :cljs #js []))
+;; ClojureCLR: a stack with the java.util.ArrayDeque methods the drivers use,
+;; so their ^ArrayDeque hints and .push/.pop/.isEmpty calls work as on the JVM
+#?(:cljr (definterface IStack (push [x]) (pop []) (isEmpty [])))
+#?(:cljr (deftype ArrayDeque [^ArrayList items]
+           IStack
+           (push [_ x] (.Add items x) nil)
+           (pop [_] (let [i (dec (.Count items)), x (.get_Item items i)] (.RemoveAt items i) x))
+           (isEmpty [_] (zero? (.Count items)))))
+
+(defn- make-stack [] #?(:clj (ArrayDeque.), :cljr (ArrayDeque. (ArrayList.)), :cljs #js []))
 
 (defn- empty-stack? [^ArrayDeque stack] #?(:cljs (zero? (alength stack)), :default (.isEmpty stack)))
 

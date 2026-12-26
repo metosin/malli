@@ -1,0 +1,71 @@
+(ns cljr-test-runner
+  (:require [clojure.test :as t]
+            [malli.core :as m]
+            [malli.assert-test]
+            [malli.core-test]
+            [malli.destructure-test]
+            [malli.distributive-test]
+            [malli.dot-test]
+            [malli.error-test]
+            [malli.experimental.describe-test]
+            [malli.experimental.lite-test]
+            [malli.experimental.validate-test]
+            [malli.generator-test]
+            [malli.json-schema-test]
+            [malli.parser-test]
+            [malli.plantuml-test]
+            [malli.provider-test]
+            [malli.registry-test]
+            [malli.swagger-test]
+            [malli.transform-test]
+            [malli.util-test]))
+
+;; Not run on ClojureCLR: JVM-only namespaces (.clj), and those that need java.time,
+;; fipp or virhe (malli.experimental.time*, malli.clj-kondo, malli.dev.*).
+
+;; There is no SCI on ClojureCLR, so `m/eval` fails with ::m/sci-not-available,
+;; as on the JVM without SCI. Like the cherry test setup (test-cherry), the tests
+;; install their own evaluator: this one evaluates like babashka's (`load-string`),
+;; with the same aliases as the default SCI options, and keeps the rest of
+;; `m/eval`'s behaviour, including ::m/disable-sci.
+(defn- test-eval
+  ([?code] (test-eval ?code nil))
+  ([?code options]
+   (cond (vector? ?code) ?code
+         (or (symbol? ?code) (string? ?code) (sequential? ?code))
+         (if (::m/disable-sci options)
+           (m/-fail! ::m/sci-not-available {:code ?code})
+           (load-string (str "(ns user (:require [malli.core :as m] [clojure.string :as str]))\n" ?code)))
+         :else ?code)))
+
+;; the real behaviour, checked before swapping in the test evaluator
+(assert (= ::m/sci-not-available
+           (try (m/eval 'inc) nil (catch Exception e (:type (ex-data e)))))
+        "m/eval should fail with ::m/sci-not-available on ClojureCLR")
+
+(alter-var-root #'m/eval (constantly test-eval))
+
+(def ^:private test-namespaces
+  '[malli.assert-test
+    malli.core-test
+    malli.destructure-test
+    malli.distributive-test
+    malli.dot-test
+    malli.error-test
+    malli.experimental.describe-test
+    malli.experimental.lite-test
+    malli.experimental.validate-test
+    malli.generator-test
+    malli.json-schema-test
+    malli.parser-test
+    malli.plantuml-test
+    malli.provider-test
+    malli.registry-test
+    malli.swagger-test
+    malli.transform-test
+    malli.util-test])
+
+(defn run-tests [& _args]
+  (let [{:keys [fail error]} (apply t/run-tests test-namespaces)]
+    (when (or (pos? fail) (pos? error))
+      (Environment/Exit 1))))

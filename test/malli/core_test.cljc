@@ -11,7 +11,8 @@
             [malli.registry :as mr]
             [malli.transform :as mt]
             [malli.util :as mu]
-            #?(:clj [malli.test-macros :refer [when-env]]))
+            #?(:clj [malli.test-macros :refer [when-env]]
+               :cljr [malli.test-macros :refer [when-env]]))
   #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])
      :default (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))))
 

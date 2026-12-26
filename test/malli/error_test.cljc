@@ -5,7 +5,8 @@
             [malli.error :as me]
             [malli.generator :as mg]
             [malli.util :as mu]
-            #?(:clj [malli.test-macros :refer [when-env]]))
+            #?(:clj [malli.test-macros :refer [when-env]]
+               :cljr [malli.test-macros :refer [when-env]]))
   #?(:cljs (:require-macros [malli.test-macros :refer [when-env]]))
   #?(:cljs (:import (goog Uri))))
 
@@ -486,6 +487,7 @@
                (me/humanize))))
 
     (is (= {:type [#?(:cljs "did you mean minus or minus"
+                      :cljr "did you mean minus or \"minus\""
                       :default "did you mean \"minus\" or minus")]}
            (-> schema
                (m/explain {:type "minuz"})
@@ -807,7 +809,8 @@
                    (me/error-value {::me/wrap-error #(select-keys % [:value :type])
                                     ::me/keep-valid-values true}))))))))
 
-#?(:clj
+#?(:cljs nil
+   :default
    (deftest pr-str-humanize-test
      (is (= ["should be \"a\""] (me/humanize (m/explain [:enum "a"] 1))))
      (is (= ["should be a"] (me/humanize (m/explain [:enum 'a] 1))))
@@ -844,6 +847,7 @@
   (is (= ["should not be a qualified symbol"] (me/humanize (m/explain [:not qualified-symbol?] `a))))
   (is (= ["should not be a uuid"] (me/humanize (m/explain [:not uuid?] (random-uuid)))))
   (is (= ["should not be a uri"] (me/humanize (m/explain [:not uri?] (#?(:clj java.net.URI.
+                                                                         :cljr System.Uri.
                                                                          :cljs Uri.
                                                                          :default (throw (ex-info "Create URI" {})))
                                                                               "http://asdf.com")))))
@@ -940,11 +944,11 @@
          (me/humanize (m/explain [:not [:fn {:error/message {:en "should be a multiple of 3"}} #(= 0 (mod % 3))]] 3))))
   (is (= ["should not be a multiple of 3 negated=false"]
          (me/humanize (m/explain [:fn {:error/fn {:en (fn [{:keys [negated]} _] (str "should not be a multiple of 3 negated="
-                                                                                     (boolean negated)))}}
+                                                                                     (pr-str (boolean negated))))}}
                                   #(not= 0 (mod % 3))] 0))))
   (is (= ["should be a multiple of 3 negating=true"]
          (me/humanize (m/explain [:not [:fn {:error/fn {:en (fn [{:keys [negated]} _] (str "should not be a multiple of 3 negating="
-                                                                                            (boolean negated)))}}
+                                                                                            (pr-str (boolean negated))))}}
                                         #(not= 0 (mod % 3))]] 1))))
   (testing ":negated disables implicit negation"
     (is (= ["should not avoid being a multiple of 3"]

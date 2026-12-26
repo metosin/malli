@@ -1,0 +1,6 @@
+(ns malli.test-macros)
+
+;; ClojureCLR version of test_macros.clj
+(defmacro when-env [s & body]
+  (when (Environment/GetEnvironmentVariable s)
+    `(do ~@body)))

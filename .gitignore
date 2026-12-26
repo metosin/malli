@@ -19,3 +19,4 @@ classes
 public/*
 !public/index.html
 .cache
+.cljr-deps

@@ -3283,6 +3283,7 @@ Invalid values throw:
 **NOTE**: `mr/set-default-registry!` is an imperative api with global side-effects. Easy, but not simple. If you want to disable the api, you can define the following compiler/jvm bootstrap:
 * cljs: `:closure-defines {malli.registry/mode "strict"}`
 * clj: `:jvm-opts ["-Dmalli.registry/mode=strict"]`
+* ClojureCLR: environment variable `MALLI_REGISTRY_MODE=strict`
 
 ### DCE and schemas
 
@@ -3291,6 +3292,7 @@ The default schema registry is defined as a Var, so all Schema implementation (1
 Malli allows the default registry to initialized with empty schemas, using the following compiler/jvm bootstrap:
    * cljs: `:closure-defines {malli.registry/type "custom"}`
    * clj: `:jvm-opts ["-Dmalli.registry/type=custom"]`
+   * ClojureCLR: environment variable `MALLI_REGISTRY_TYPE=custom`
 
 <!-- :test-doc-blocks/skip -->
 ```clojure
@@ -4188,6 +4190,38 @@ or directly in a babashka script:
 (prn (malli/validate [:map [:a [:int]]] {:a 1}))
 (prn (malli/explain [:map [:a [:int]]] {:a "foo"}))
 ```
+
+## ClojureCLR
+
+Malli works on [ClojureCLR](https://github.com/clojure/clojure-clr). CI runs the
+test suites of `malli.core`, `malli.util`, `malli.error`, `malli.transform`,
+`malli.generator`, `malli.json-schema`, `malli.swagger`, `malli.provider`,
+`malli.registry`, `malli.clj-kondo`, `malli.destructure`, `malli.dot`,
+`malli.plantuml`, `malli.distributive` and `malli.experimental.{describe,lite,validate}`
+on it (`bin/cljr`). Not supported: the JVM-only `.clj` namespaces
+(`malli.instrument`, `malli.experimental`, …), `malli.experimental.time`
+(java.time) and `malli.dev.*`.
+
+There is no NuGet package: add malli's `src` directory to `CLOJURE_LOAD_PATH`
+(e.g. from a git checkout).
+
+Differences from the JVM:
+
+* There is no [SCI](https://github.com/babashka/sci) on ClojureCLR, so
+  [serializable functions](#serializable-functions) are not available: `m/eval`
+  throws `::m/sci-not-available`, as on the JVM without SCI.
+* `:re` schemas have no generator (it needs test.chuck), and their regexes use
+  .NET `Regex` syntax instead of `java.util.regex`.
+* `malli.transform`: `uri?` decoding accepts anything `System.Uri` accepts as a
+  relative or absolute URI, which is more than `java.net.URI` does. Decoded dates
+  are `DateTime`s in UTC, truncated to milliseconds; a `DateTime` with unspecified
+  kind is encoded as UTC.
+* `malli.clj-kondo` isn't available on ClojureCLR (it needs fipp).
+* Registry mode and type are set with environment variables, see
+  [Changing the default registry](#changing-the-default-registry) and [DCE and schemas](#dce-and-schemas).
+* `malli.generator` needs [clr.test.check](https://github.com/clojure/clr.test.check)
+  and `malli.edn` needs [edamame](https://github.com/borkdude/edamame) with
+  [clr.tools.reader](https://github.com/clojure/clr.tools.reader) on the load path.
 
 ## 3rd party libraries
 

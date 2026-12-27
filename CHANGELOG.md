@@ -16,27 +16,34 @@ Malli is in well matured [alpha](README.md#alpha).
 
 ## UNRELEASED
 
-* New:
-  * ClojureCLR support, tested in CI: the test suites of `malli.core`, `malli.util`, `malli.error`, `malli.transform`, `malli.generator`, `malli.json-schema` and most other `.cljc` namespaces run on ClojureCLR. See [ClojureCLR](README.md#clojureclr) in the README. Based on work by @BuddhiLW in [#1324](https://github.com/metosin/malli/pull/1324)
-* Fixes:
-  * Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
-  * Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)
-  * Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128), [#1343](https://github.com/metosin/malli/pull/1343):
-    * `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (`##-Inf` likewise), and `{:max (- Double/MAX_VALUE)}` generates that value
-    * `##NaN` bounds and empty ranges like `{:min 2 :max 1}` are unsatisfiable: they throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `:or` skips them
-  * Decoding and encoding a vector that is shorter than its `:tuple` schema no longer adds `nil` elements or throws `IndexOutOfBoundsException` [#578](https://github.com/metosin/malli/issues/578), [#1348](https://github.com/metosin/malli/pull/1348)
-    * Only the elements the vector has are transformed, like the keys of a `:map`
-    * `malli.transform/default-value-transformer` adds the defaults of missing elements at the end of a `:tuple` itself, also when the default is behind a `:ref`. It stops at the first missing element without a default, so `[:tuple :int [:int {:default 2}]]` keeps `[]` as it is and turns `[0]` into `[0 2]`
-  * `malli.dot/transform` and `malli.plantuml/transform` work with schemas referenced via the `:registry` option, showing them as entities [#1060](https://github.com/metosin/malli/issues/1060)
-    * **NOTE**: references to schemas outside the schema itself, including the default registry, are now followed and shown as entities, instead of as links to undeclared nodes
-    * a named root schema such as `"Curve"` is shown as its own entity, var references are named by their symbol (`my.ns/Foo`) and same-named schemas from different local registries are kept apart
-* Performance improvements:
-  * Faster `malli.instrument/collect!` (and so `malli.dev/start!`) with many namespaces [#1295](https://github.com/metosin/malli/pull/1295)
-  * Fewer allocations when validating and parsing closed `:map` schemas [#1347](https://github.com/metosin/malli/pull/1347)
-  * Fewer allocations in the regex engine used by sequence schemas (`:cat`, `:alt`, `:*`, ...) [#1350](https://github.com/metosin/malli/pull/1350)
-  * `malli.experimental.describe/describe` doesn't walk the children of a schema that has a `:description` [#1344](https://github.com/metosin/malli/pull/1344)
-* Improvements:
-  * Documentation for transformer-specific decoder overrides and the options of `json-transformer` [#1346](https://github.com/metosin/malli/pull/1346)
+### New
+
+* ClojureCLR support, tested in CI: the test suites of `malli.core`, `malli.util`, `malli.error`, `malli.transform`, `malli.generator`, `malli.json-schema` and most other `.cljc` namespaces run on ClojureCLR. See [ClojureCLR](README.md#clojureclr) in the README. Based on work by @BuddhiLW in [#1324](https://github.com/metosin/malli/pull/1324)
+
+### Fixes
+
+* Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+* Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)
+* Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128), [#1343](https://github.com/metosin/malli/pull/1343):
+  * `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (`##-Inf` likewise), and `{:max (- Double/MAX_VALUE)}` generates that value
+  * `##NaN` bounds and empty ranges like `{:min 2 :max 1}` are unsatisfiable: they throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `:or` skips them
+* Decoding and encoding a vector that is shorter than its `:tuple` schema no longer adds `nil` elements or throws `IndexOutOfBoundsException` [#578](https://github.com/metosin/malli/issues/578), [#1348](https://github.com/metosin/malli/pull/1348)
+  * Only the elements the vector has are transformed, like the keys of a `:map`
+  * `malli.transform/default-value-transformer` adds the defaults of missing elements at the end of a `:tuple` itself, also when the default is behind a `:ref`. It stops at the first missing element without a default, so `[:tuple :int [:int {:default 2}]]` keeps `[]` as it is and turns `[0]` into `[0 2]`
+* `malli.dot/transform` and `malli.plantuml/transform` work with schemas referenced via the `:registry` option, showing them as entities [#1060](https://github.com/metosin/malli/issues/1060)
+  * **NOTE**: references to schemas outside the schema itself, including the default registry, are now followed and shown as entities, instead of as links to undeclared nodes
+  * a named root schema such as `"Curve"` is shown as its own entity, var references are named by their symbol (`my.ns/Foo`) and same-named schemas from different local registries are kept apart
+
+### Performance
+
+* Faster `malli.instrument/collect!` (and so `malli.dev/start!`) with many namespaces [#1295](https://github.com/metosin/malli/pull/1295)
+* Fewer allocations when validating and parsing closed `:map` schemas [#1347](https://github.com/metosin/malli/pull/1347)
+* Fewer allocations in the regex engine used by sequence schemas (`:cat`, `:alt`, `:*`, ...) [#1350](https://github.com/metosin/malli/pull/1350)
+* `malli.experimental.describe/describe` doesn't walk the children of a schema that has a `:description` [#1344](https://github.com/metosin/malli/pull/1344)
+
+### Improvements
+
+* Documentation for transformer-specific decoder overrides and the options of `json-transformer` [#1346](https://github.com/metosin/malli/pull/1346)
 
 ## 0.20.4 (2026-11-30)
 

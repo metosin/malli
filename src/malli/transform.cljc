@@ -533,10 +533,10 @@
                                                              (m/children schema))]
                                           (when (some some? defaults)
                                             (fn [x]
-                                              (if (vector? x)
+                                              (if (and (vector? x) (< (count x) (count defaults)))
                                                 (reduce
                                                  (fn [acc f] (if f (conj acc (f)) (reduced acc)))
-                                                 x (drop (count x) defaults))
+                                                 x (subvec defaults (count x)))
                                                 x)))))}]
      (transformer
       {:default-decoder set-default

@@ -1292,17 +1292,32 @@ Transformers can be composed with `mt/transformer`:
 ;;               :lonlat [61.4858322 23.7854658]}}
 ```
 
-Schema properties can be used to override default transformations.
-This uses the transformer `:name` (which is `:string` for `mt/string-transformer`) to match overrides to transformers.
+#### Transformer-specific overrides
+
+A transformer uses its `:name` to look up schema properties such as `:decode/json` and `:encode/json`.
+`mt/string-transformer` shares some built-in decoders with `mt/json-transformer`. It looks for `:decode/string` and never falls back to `:decode/json`.
+
+```clojure
+(def upper-json [:string {:decode/json clojure.string/upper-case}])
+
+(m/decode upper-json "kerran" mt/json-transformer)
+;; => "KERRAN"
+
+(m/decode upper-json "kerran" mt/string-transformer)
+;; => "kerran"
+```
+
+To use the same decoder with both transformers, set both properties on the schema:
 
 ```clojure
 (m/decode
-  [:string {:decode/string clojure.string/upper-case}]
+  [:string {:decode/json clojure.string/upper-case
+            :decode/string clojure.string/upper-case}]
   "kerran" mt/string-transformer)
 ;; => "KERRAN"
 ```
 
-This works too:
+You can also write `:decode/string` as a nested map.
 
 ```clojure
 (m/decode
@@ -1310,6 +1325,8 @@ This works too:
   "kerran" mt/string-transformer)
 ;; => "KERRAN"
 ```
+
+The options `::mt/keywordize-map-keys` for `:map` and `::mt/map-of-key-decoders` for `:map-of` apply only to `mt/json-transformer`.
 
 Decoders and encoders as interceptors (with `:enter` and `:leave` stages):
 

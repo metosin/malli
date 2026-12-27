@@ -331,14 +331,22 @@
       (is (= [:kikka 1] (m/decode [:tuple keyword? int?] ["kikka" "1"] mt/string-transformer)))
       (is (= "1" (m/decode [:tuple keyword? int?] "1" mt/string-transformer)))
       (is (= nil (m/decode [:tuple keyword? int?] nil mt/string-transformer)))
-      (is (= [:kikka 1 "2"] (m/decode [:tuple keyword? int?] ["kikka" "1" "2"] mt/string-transformer))))
+      (is (= [:kikka 1 "2"] (m/decode [:tuple keyword? int?] ["kikka" "1" "2"] mt/string-transformer)))
+      (testing "missing elements are ignored"
+        (is (= [] (m/decode [:tuple keyword? string?] [] mt/string-transformer)))
+        (is (= [] (m/decode [:tuple string? keyword?] [] mt/string-transformer)))
+        (is (= [1] (m/decode [:tuple int? string? keyword?] ["1"] mt/string-transformer)))
+        (is (= [1 2] (m/decode (into [:tuple] (repeat 10 int?)) ["1" "2"] mt/string-transformer)))))
     (testing "encode"
       (is (= ["1"] (m/encode [:tuple int?] [1] mt/string-transformer)))
       (is (= ["1" "kikka"] (m/encode [:tuple int? keyword?] [1 :kikka] mt/string-transformer)))
       (is (= ["kikka" "1"] (m/encode [:tuple keyword? int?] [:kikka 1] mt/string-transformer)))
       (is (= 1.0 (m/encode [:tuple keyword? int?] 1.0 mt/string-transformer)))
       (is (= nil (m/encode [:tuple keyword? int?] nil mt/string-transformer)))
-      (is (= ["kikka" "1" "2"] (m/encode [:tuple keyword? int?] [:kikka 1 "2"] mt/string-transformer)))))
+      (is (= ["kikka" "1" "2"] (m/encode [:tuple keyword? int?] [:kikka 1 "2"] mt/string-transformer)))
+      (testing "missing elements are ignored"
+        (is (= [] (m/encode [:tuple string? keyword?] [] mt/string-transformer)))
+        (is (= ["1"] (m/encode [:tuple int? string? keyword?] [1] mt/string-transformer))))))
 
   (testing "seqex"
     (testing "decode"
@@ -968,6 +976,22 @@
       [:map {:default {:x 10}} [:x int?]] {:x 10}
       [:tuple {:default [1 2]} int? int?] [1 2]
       [:map-of {:default {1 1}} int? int?] {1 1}))
+
+  (testing "missing tuple elements"
+    (are [schema value expected]
+      (= expected
+         (m/decode schema value mt/default-value-transformer)
+         (m/encode schema value mt/default-value-transformer))
+
+      [:tuple [:int {:default 1}] [:int {:default 2}]] [] [1 2]
+      [:tuple [:int {:default 1}] [:int {:default 2}]] [0] [0 2]
+      [:tuple [:int {:default 1}] [:int {:default 2}]] [0 nil 3] [0 2 3]
+      [:tuple {:default []} [:int {:default 1}] :int] nil [1]
+      [:tuple :int [:int {:default 2}]] [0] [0 2]
+      [:tuple :int [:int {:default 2}]] [] []
+      [:tuple [:boolean {:default false}] :int] [] [false]
+      [:schema {:registry {::one [:int {:default 1}]}} [:tuple :int [:ref ::one]]] [0] [0 1]
+      (into [:tuple] (repeat 10 [:int {:default 1}])) [0] (into [0] (repeat 9 1))))
 
   (testing "nested"
     (let [schema [:map {:default {}}

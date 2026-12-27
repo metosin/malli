@@ -22,16 +22,17 @@ Malli is in well matured [alpha](README.md#alpha).
 
 ### Fixes
 
-* Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in. The schema inferred for a rest map changes from `:orn` to `:catn` [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+* Functions with keyword arguments in a rest position (`& {:keys [...]}`) now validate when called with the keyword arguments spliced in [#1003](https://github.com/metosin/malli/issues/1003), [#1334](https://github.com/metosin/malli/pull/1334)
+  * **BREAKING**: the schema inferred for a rest map changes from `:orn` to `:catn`, which also changes the output of `parse` for it
 * Like Clojure 1.11, a rest map (`& {:keys [...]}`) also accepts a single `nil`, and keyword arguments followed by a map or `nil` [#1335](https://github.com/metosin/malli/issues/1335), [#1336](https://github.com/metosin/malli/issues/1336)
 * Generators for `:double`, `:float`, `:>=` and `:<=` handle infinite, `##NaN` and extreme bounds [#1133](https://github.com/metosin/malli/issues/1133), [#1130](https://github.com/metosin/malli/issues/1130), [#1128](https://github.com/metosin/malli/issues/1128), [#1343](https://github.com/metosin/malli/pull/1343):
   * `[:>= ##Inf]` and `{:min ##Inf}` generate `##Inf` (`##-Inf` likewise), and `{:max (- Double/MAX_VALUE)}` generates that value
   * `##NaN` bounds and empty ranges like `{:min 2 :max 1}` are unsatisfiable: they throw `::mg/unsatisfiable-schema` instead of an assertion or `such-that` error, and `:or` skips them
 * Decoding and encoding a vector that is shorter than its `:tuple` schema no longer adds `nil` elements or throws `IndexOutOfBoundsException` [#578](https://github.com/metosin/malli/issues/578), [#1348](https://github.com/metosin/malli/pull/1348)
-  * Only the elements the vector has are transformed, like the keys of a `:map`
+  * **BREAKING**: only the elements the vector has are transformed, like the keys of a `:map`, so a too short vector stays short instead of getting `nil` elements
   * `malli.transform/default-value-transformer` adds the defaults of missing elements at the end of a `:tuple` itself, also when the default is behind a `:ref`. It stops at the first missing element without a default, so `[:tuple :int [:int {:default 2}]]` keeps `[]` as it is and turns `[0]` into `[0 2]`
 * `malli.dot/transform` and `malli.plantuml/transform` work with schemas referenced via the `:registry` option, showing them as entities [#1060](https://github.com/metosin/malli/issues/1060)
-  * **NOTE**: references to schemas outside the schema itself, including the default registry, are now followed and shown as entities, instead of as links to undeclared nodes
+  * **BREAKING**: references to schemas outside the schema itself, including the default registry, are now followed and shown as entities, instead of as links to undeclared nodes
   * a named root schema such as `"Curve"` is shown as its own entity, var references are named by their symbol (`my.ns/Foo`) and same-named schemas from different local registries are kept apart
 
 ### Performance

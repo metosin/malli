@@ -3,6 +3,7 @@
   (:require [malli.core :as m]
             [malli.util :as mu]
             [clojure.math :as math]
+            #?(:cljr [clojure.string :as str])
             #?(:cljs [goog.date.UtcDateTime])
             #?(:cljs [goog.date.Date]))
   #?(:clj (:import (java.time Instant ZoneId)
@@ -62,6 +63,8 @@
 (defn -string->long [x]
   (if (string? x)
     (try #?(:clj  (Long/parseLong x)
+            ;; parse-long on CLR also accepts surrounding whitespace, Long/parseLong doesn't
+            :cljr (or (when (re-matches #"[+-]?\d+" x) (parse-long x)) x)
             :cljs (let [x' (if (re-find #"\D" (subs x 1)) ##NaN (js/parseInt x 10))]
                     (cond
                       (js/isNaN x') x
@@ -79,6 +82,8 @@
          (catch NumberFormatException _ nil))
        (throw (IllegalArgumentException.
                (str "Expected string, got " (if (nil? s) "nil" (-> s class .getName))))))
+     :cljr
+     (some-> (parse-double s) float)
      :cljs
      (parse-double s)))
 
@@ -101,7 +106,8 @@
 (defn -number->long [x]
   (cond
     (integer? x) x
-    (and (number? x) (== x (math/round x))) (math/round x)
+    (and (number? x) (== x (math/round x))) #?(:cljr (long (math/round x)) ; a double on CLR
+                                                :default (math/round x))
     :else x))
 
 (defn -string->keyword [x]
@@ -121,9 +127,19 @@
   (if (string? x)
     (if-let [x (re-matches uuid-re x)]
       #?(:clj  (UUID/fromString x)
+         :cljr (parse-uuid x)
          :cljs (uuid x))
       x)
     x))
+
+#?(:cljr
+   (defn -string->uri [x]
+     (if (string? x)
+       (try
+         (System.Uri. ^String x System.UriKind/RelativeOrAbsolute)
+         (catch Exception _
+           x))
+       x)))
 
 #?(:clj
    (defn -string->uri [x]
@@ -153,12 +169,34 @@
          (.parseDefaulting ChronoField/OFFSET_SECONDS 0)
          (.toFormatter))))
 
+;; the same shapes as `+string->date-format+`: a date, optionally with time,
+;; fraction and offset; no offset means UTC. .NET parses at most 7 fraction
+;; digits, so longer fractions are cut to 7 first.
+#?(:cljr
+   (def ^:private +string->date-formats+
+     (into-array String (for [t ["" "'T'HH:mm:ss" "'T'HH:mm:ss.FFFFFFF"]
+                              o ["" "K" "zzz" "zz"]]
+                          (str "yyyy-MM-dd" t o)))))
+
 (defn -string->date [x]
   (if (string? x)
     (try #?(:clj  (Date/from (Instant/from (.parse +string->date-format+ x)))
+            ;; truncated to milliseconds, like java.util.Date, js/Date and #inst on ClojureCLR
+            :cljr (let [d (.UtcDateTime (DateTimeOffset/ParseExact ^String (str/replace x #"(\.\d{7})\d+" "$1")
+                                                                   ^|System.String[]| +string->date-formats+
+                                                                   System.Globalization.CultureInfo/InvariantCulture
+                                                                   System.Globalization.DateTimeStyles/AssumeUniversal))]
+                    (.AddTicks d (- (mod (.Ticks d) TimeSpan/TicksPerMillisecond))))
             :cljs (js/Date. (.getTime (goog.date.UtcDateTime/fromIsoString x))))
          (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
+
+#?(:cljr
+   (defn -string->decimal [x]
+     (if (string? x)
+       (try (bigdec x)
+            (catch Exception _ x))
+       x)))
 
 #?(:clj
    (defn -string->decimal [x]
@@ -190,6 +228,12 @@
 (defn -date->string [x]
   (if (inst? x)
     (try #?(:clj  (.format +date->string-format+ (Instant/ofEpochMilli (inst-ms x)))
+            ;; a DateTime with unspecified kind is taken as UTC, not local time
+            :cljr (let [^DateTime x x
+                        utc (if (= (.Kind x) DateTimeKind/Unspecified)
+                              (DateTime/SpecifyKind x DateTimeKind/Utc)
+                              (.ToUniversalTime x))]
+                    (.ToString utc "yyyy-MM-dd'T'HH:mm:ss.fffK" System.Globalization.CultureInfo/InvariantCulture))
             :cljs (.toISOString x))
          (catch #?(:cljs js/Error, :default Exception) _ x))
     x))

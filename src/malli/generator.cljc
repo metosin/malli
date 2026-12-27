@@ -92,8 +92,8 @@
 (defn- gen-tuple [gens] (or (some -unreachable gens) (apply gen/tuple gens)))
 (defn- gen-maybe [g] (if (-unreachable-gen? g) nil-gen (gen/one-of [nil-gen g])))
 (def ^:private double-default {:infinite? false, :NaN? false})
-(def ^:private max-double #?(:clj Double/MAX_VALUE, :cljs js/Number.MAX_VALUE))
-(defn- -NaN? [x] #?(:clj (Double/isNaN x), :cljs (js/isNaN x)))
+(def ^:private max-double #?(:clj Double/MAX_VALUE, :cljr Double/MaxValue, :cljs js/Number.MAX_VALUE))
+(defn- -NaN? [x] #?(:clj (Double/isNaN x), :cljr (Double/IsNaN x), :cljs (js/isNaN x)))
 
 (defn- gen-double
   "Generator of doubles within the optional inclusive bounds :min and :max.
@@ -120,6 +120,7 @@
   "Smallest double greater than the finite double x, or ##Inf if there is none."
   [x]
   #?(:clj  (Math/nextUp (double x))
+     :cljr (Math/BitIncrement (double x))
      ;; no Math/nextUp in js: step one ulp up (overshooting a value or two is harmless here)
      :cljs (+ x (max js/Number.MIN_VALUE (* (js/Math.abs x) 2.220446049250313e-16)))))
 
@@ -183,7 +184,7 @@
            (or (nil? min) (zero? min))
            (conj nil-gen))
          (into (map #(-coll-gen schema % options))
-               [identity vec eduction #(into-array #?(:clj Object) %)])
+               [identity vec eduction #(into-array #?(:clj Object, :cljr Object) %)])
          (conj (-coll-distinct-gen schema set options))
          (cond->
            (and (= :tuple (m/type el))

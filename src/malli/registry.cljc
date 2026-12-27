@@ -52,11 +52,28 @@
     (-schemas [_] (-schemas @registry*))))
 
 (defn composite-registry [& ?registries]
-  (let [registries (mapv registry ?registries)]
+  (let [registries (mapv registry ?registries)
+        n (count registries)
+        ;; [child-schemas merged-schemas] of the last merge, always replaced as one
+        ;; immutable pair. Merged schemas are reused for as long as each child returns
+        ;; the identical schemas, so unchanged registries have identical -schemas.
+        cache (atom nil)]
     (reify
       Registry
       (-schema [_ type] (some #(-schema % type) registries))
-      (-schemas [_] (reduce merge (map -schemas (reverse registries)))))))
+      (-schemas [_]
+        (let [children (mapv -schemas registries)
+              cached @cache]
+          (if (and cached
+                   (let [cached-children (nth cached 0)]
+                     (loop [i 0]
+                       (or (= i n)
+                           (and (identical? (nth children i) (nth cached-children i))
+                                (recur (inc i)))))))
+            (nth cached 1)
+            (let [merged (reduce merge (rseq children))]
+              (reset! cache [children merged])
+              merged)))))))
 
 (defn mutable-registry [db]
   (reify

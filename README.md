@@ -1292,6 +1292,37 @@ Transformers can be composed with `mt/transformer`:
 ;;               :lonlat [61.4858322 23.7854658]}}
 ```
 
+#### JSON transformer options
+
+`mt/json-transformer` takes an options map. `mt/string-transformer` takes no options.
+
+`::mt/keywordize-map-keys` decodes the string keys of a `:map` into keywords, for the keys the schema declares as keywords. Other keys are left as they are:
+
+```clojure
+(m/decode
+  [:map [:id :int] ["name" :string]]
+  {"id" 1, "name" "Lillan", "extra" true}
+  (mt/json-transformer {::mt/keywordize-map-keys true}))
+;; => {:id 1, "name" "Lillan", "extra" true}
+```
+
+JSON object keys are always strings, so `mt/json-transformer` decodes the keys of a `:map-of` with the string decoders:
+
+```clojure
+(m/decode [:map-of :int :string] {"1" "a"} mt/json-transformer)
+;; => {1 "a"}
+```
+
+`::mt/map-of-key-decoders` replaces those key decoders. It is a map from schema type to decoder, and an empty map turns the key decoding off:
+
+```clojure
+(m/decode
+  [:map-of :int :string]
+  {"1" "a"}
+  (mt/json-transformer {::mt/map-of-key-decoders {}}))
+;; => {"1" "a"}
+```
+
 #### Transformer-specific overrides
 
 A transformer uses its `:name` to look up schema properties such as `:decode/json` and `:encode/json`.
@@ -1310,10 +1341,14 @@ A transformer uses its `:name` to look up schema properties such as `:decode/jso
 To use the same decoder with both transformers, set both properties on the schema:
 
 ```clojure
-(m/decode
+(def upper-both
   [:string {:decode/json clojure.string/upper-case
-            :decode/string clojure.string/upper-case}]
-  "kerran" mt/string-transformer)
+            :decode/string clojure.string/upper-case}])
+
+(m/decode upper-both "kerran" mt/json-transformer)
+;; => "KERRAN"
+
+(m/decode upper-both "kerran" mt/string-transformer)
 ;; => "KERRAN"
 ```
 
@@ -1325,8 +1360,6 @@ You can also write `:decode/string` as a nested map.
   "kerran" mt/string-transformer)
 ;; => "KERRAN"
 ```
-
-The options `::mt/keywordize-map-keys` for `:map` and `::mt/map-of-key-decoders` for `:map-of` apply only to `mt/json-transformer`.
 
 Decoders and encoders as interceptors (with `:enter` and `:leave` stages):
 

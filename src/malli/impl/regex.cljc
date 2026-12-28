@@ -469,9 +469,36 @@
            (pop [_] (let [i (dec (.Count items)), x (.get_Item items i)] (.RemoveAt items i) x))
            (isEmpty [_] (zero? (.Count items)))))
 
-(defn- make-stack [] #?(:clj (ArrayDeque.), :cljr (ArrayDeque. (ArrayList.)), :cljs #js []))
+(defn- make-stack []
+  #?(:clj (ArrayDeque.)
+     :cljr (ArrayDeque. (ArrayList.))
+     :cljs #js []
+     :default (volatile! [])))
 
-(defn- empty-stack? [^ArrayDeque stack] #?(:cljs (zero? (alength stack)), :default (.isEmpty stack)))
+;; Inlined on Clojure, so that the drivers call the ArrayDeque methods directly
+(defn- empty-stack?
+  #?@(:bb [] :clj [{:inline (fn [stack] `(.isEmpty ~(vary-meta stack assoc :tag `ArrayDeque)))}])
+  [stack]
+  #?(:clj (.isEmpty ^ArrayDeque stack)
+     :cljr (.isEmpty ^ArrayDeque stack)
+     :cljs (zero? (alength stack))
+     :default (empty? @stack)))
+
+(defn- push-stack!
+  #?@(:bb [] :clj [{:inline (fn [stack x] `(.push ~(vary-meta stack assoc :tag `ArrayDeque) ~x))}])
+  [stack x]
+  #?(:clj (.push ^ArrayDeque stack x)
+     :cljr (.push ^ArrayDeque stack x)
+     :cljs (.push stack x)
+     :default (vswap! stack conj x)))
+
+(defn- pop-stack!
+  #?@(:bb [] :clj [{:inline (fn [stack] `(.pop ~(vary-meta stack assoc :tag `ArrayDeque)))}])
+  [stack]
+  #?(:clj (.pop ^ArrayDeque stack)
+     :cljr (.pop ^ArrayDeque stack)
+     :cljs (.pop stack)
+     :default (let [x (peek @stack)] (vswap! stack pop) x)))
 
 (defprotocol ^:private ICache
   (cache-frame! [cache f regs coll* pos coll k]
@@ -527,7 +554,9 @@
           ;; Unfortunately `hash-combine` hashes its second argument on clj and neither argument on cljs:
           h #?(:bb   (-> (hash f) (hash-combine pos) (hash-combine regs))
                :clj (-> (.hashCode ^Object f) (Util/hashCombine (Murmur3/hashLong pos)) (Util/hashCombine (Util/hash regs)))
-               :default (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs))))]
+               :cljs (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs)))
+               :cljr (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs)))
+               :default (hash [f pos regs]))]
       (loop [i (bit-and h max-index), collisions 0]
         (if-some [^Frame entry (aget values i)]
           (when-not (and (= (.-hash entry) h)
@@ -548,41 +577,41 @@
 
 (deftype ^:private CheckDriver
   #?(:cljs [^:mutable success, stack, cache]
-     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache])
+     :default [^:unsynchronized-mutable ^boolean success, stack, cache])
 
   Driver
   (succeed! [_] (set! success (boolean true)))
   (succeeded? [_] success)
-  (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
+  (pop-thunk! [_] (when-not (empty-stack? stack) (pop-stack! stack)))
 
   IValidationDriver
-  (noncaching-park-validator! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
+  (noncaching-park-validator! [self validator regs pos coll k] (push-stack! stack (Frame. 0 validator regs nil pos coll k)))
   (park-validator! [self validator regs pos coll k]
     (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
-      (.push stack frame))))
+      (push-stack! stack frame))))
 
 (deftype ^:private ParseDriver
   #?(:cljs [^:mutable success, stack, cache, ^:mutable result]
-     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
+     :default [^:unsynchronized-mutable ^boolean success, stack, cache
                ^:unsynchronized-mutable result])
 
   Driver
   (succeed! [_] (set! success (boolean true)))
   (succeeded? [_] success)
-  (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
+  (pop-thunk! [_] (when-not (empty-stack? stack) (pop-stack! stack)))
 
   IValidationDriver
-  (noncaching-park-validator! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
+  (noncaching-park-validator! [self validator regs pos coll k] (push-stack! stack (Frame. 0 validator regs nil pos coll k)))
   (park-validator! [self validator regs pos coll k]
     (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
-      (.push stack frame)))
+      (push-stack! stack frame)))
 
   IParseDriver
   (noncaching-park-transformer! [driver transformer regs coll* pos coll k]
-    (.push stack (Frame. 0 transformer regs coll* pos coll k)))
+    (push-stack! stack (Frame. 0 transformer regs coll* pos coll k)))
   (park-transformer! [driver transformer regs coll* pos coll k]
     (when-some [frame (cache-frame! cache transformer regs coll* pos coll k)]
-      (.push stack frame)))
+      (push-stack! stack frame)))
   (succeed-with! [self v] (succeed! self) (set! result v))
   (success-result [_] result))
 
@@ -606,19 +635,19 @@
 
 (deftype ^:private ExplanationDriver
   #?(:cljs [^:mutable success, stack, cache, in, ^:mutable errors-max-pos, ^:mutable errors]
-     :default [^:unsynchronized-mutable ^boolean success, ^ArrayDeque stack, cache
+     :default [^:unsynchronized-mutable ^boolean success, stack, cache
                in, ^:unsynchronized-mutable errors-max-pos, ^:unsynchronized-mutable errors])
 
   Driver
   (succeed! [_] (set! success (boolean true)))
   (succeeded? [_] success)
-  (pop-thunk! [_] (when-not (empty-stack? stack) (.pop stack)))
+  (pop-thunk! [_] (when-not (empty-stack? stack) (pop-stack! stack)))
 
   IExplanationDriver
-  (noncaching-park-explainer! [self validator regs pos coll k] (.push stack (Frame. 0 validator regs nil pos coll k)))
+  (noncaching-park-explainer! [self validator regs pos coll k] (push-stack! stack (Frame. 0 validator regs nil pos coll k)))
   (park-explainer! [self validator regs pos coll k]
     (when-some [frame (cache-frame! cache validator regs nil pos coll k)]
-      (.push stack frame)))
+      (push-stack! stack frame)))
   (value-path [_ pos] (conj in pos))
   (fail! [_ pos errors*]
     (cond

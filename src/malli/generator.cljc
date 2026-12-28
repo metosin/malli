@@ -11,6 +11,7 @@
             [malli.core :as m]
             [malli.registry :as mr]
             [malli.util :as mu]
+            [malli.impl.platform :as platform]
             [malli.impl.util :refer [-last -merge]]
             #?(:clj [borkdude.dynaload :as dynaload])))
 
@@ -92,8 +93,6 @@
 (defn- gen-tuple [gens] (or (some -unreachable gens) (apply gen/tuple gens)))
 (defn- gen-maybe [g] (if (-unreachable-gen? g) nil-gen (gen/one-of [nil-gen g])))
 (def ^:private double-default {:infinite? false, :NaN? false})
-(def ^:private max-double #?(:clj Double/MAX_VALUE, :cljr Double/MaxValue, :cljs js/Number.MAX_VALUE))
-(defn- -NaN? [x] #?(:clj (Double/isNaN x), :cljr (Double/IsNaN x), :cljs (js/isNaN x)))
 
 (defn- gen-double
   "Generator of doubles within the optional inclusive bounds :min and :max.
@@ -106,32 +105,24 @@
         max (when-not (= max ##Inf) max)]
     (cond
       ;; nothing compares with ##NaN
-      (or (some-> min -NaN?) (some-> max -NaN?)) (-never-gen options)
+      (or (some-> min NaN?) (some-> max NaN?)) (-never-gen options)
       (and min max (< max min)) (-never-gen options)
       (= min ##Inf) (gen/return ##Inf)
       (= max ##-Inf) (gen/return ##-Inf)
       (and min (= min max)) (gen/return min)
       ;; gen/double* never generates (- max-double) (its largest block ends one ulp short),
       ;; so its such-that can't find the only finite double <= it
-      (= max (- max-double)) (gen/return max)
+      (= max (- platform/max-double)) (gen/return max)
       :else (gen/double* (assoc (into double-default opts) :min min :max max)))))
-
-(defn- -next-up
-  "Smallest double greater than the finite double x, or ##Inf if there is none."
-  [x]
-  #?(:clj  (Math/nextUp (double x))
-     :cljr (Math/BitIncrement (double x))
-     ;; no Math/nextUp in js: step one ulp up (overshooting a value or two is harmless here)
-     :cljs (+ x (max js/Number.MIN_VALUE (* (js/Math.abs x) 2.220446049250313e-16)))))
 
 (defn- gen-double-above
   "Generator of doubles strictly greater than x."
   [x options]
   (let [x (double x)]
     (cond
-      (or (-NaN? x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
+      (or (NaN? x) (= x ##Inf)) (-never-gen options) ;; nothing is greater than ##NaN or ##Inf
       (= x ##-Inf) (gen-double {} options)
-      :else (gen-double {:min (-next-up x)} options))))
+      :else (gen-double {:min (platform/next-up x)} options))))
 
 (defn- gen-vector [{:keys [min max]} g]
   (cond

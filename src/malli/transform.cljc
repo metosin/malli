@@ -2,15 +2,9 @@
   #?(:cljs (:refer-clojure :exclude [Inst Keyword UUID]))
   (:require [malli.core :as m]
             [malli.util :as mu]
-            [clojure.math :as math]
-            #?(:cljr [clojure.string :as str])
-            #?(:cljs [goog.date.UtcDateTime])
-            #?(:cljs [goog.date.Date]))
-  #?(:clj (:import (java.time Instant ZoneId)
-                   (java.time.format DateTimeFormatter DateTimeFormatterBuilder)
-                   (java.time.temporal ChronoField)
-                   (java.net URI)
-                   (java.util Date UUID))))
+            [malli.impl.platform :as platform]
+            [clojure.math :as math])
+  #?(:clj (:import (java.util UUID))))
 
 (def ^:dynamic *max-compile-depth* 10)
 
@@ -63,14 +57,14 @@
 (defn -string->long [x]
   (if (string? x)
     (try #?(:clj  (Long/parseLong x)
-            ;; parse-long on CLR also accepts surrounding whitespace, Long/parseLong doesn't
-            :cljr (or (when (re-matches #"[+-]?\d+" x) (parse-long x)) x)
             :cljs (let [x' (if (re-find #"\D" (subs x 1)) ##NaN (js/parseInt x 10))]
                     (cond
                       (js/isNaN x') x
                       (> x' js/Number.MAX_SAFE_INTEGER) x
                       (< x' js/Number.MIN_SAFE_INTEGER) x
-                      :else x')))
+                      :else x'))
+            ;; parse-long on CLR also accepts surrounding whitespace, Long/parseLong doesn't
+            :default (or (when (re-matches #"[+-]?\d+" x) (parse-long x)) x))
          (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
 
@@ -82,10 +76,10 @@
          (catch NumberFormatException _ nil))
        (throw (IllegalArgumentException.
                (str "Expected string, got " (if (nil? s) "nil" (-> s class .getName))))))
-     :cljr
-     (some-> (parse-double s) float)
      :cljs
-     (parse-double s)))
+     (parse-double s)
+     :default
+     (some-> (parse-double s) float)))
 
 (defn -string->float [x]
   (if (string? x)
@@ -127,81 +121,36 @@
   (if (string? x)
     (if-let [x (re-matches uuid-re x)]
       #?(:clj  (UUID/fromString x)
-         :cljr (parse-uuid x)
-         :cljs (uuid x))
+         :cljs (uuid x)
+         :default (parse-uuid x))
       x)
     x))
 
-#?(:cljr
+#?(:cljs nil
+   :default
    (defn -string->uri [x]
      (if (string? x)
-       (try
-         (System.Uri. ^String x System.UriKind/RelativeOrAbsolute)
-         (catch Exception _
-           x))
-       x)))
-
-#?(:clj
-   (defn -string->uri [x]
-     (if (string? x)
-       (try
-         (URI. x)
-         ;; TODO replace with URISyntaxException once we are on
-         ;; babashka >= v1.3.186.
-         (catch Exception _
-           x))
-       x)))
-
-#?(:clj
-   (def ^DateTimeFormatter +string->date-format+
-     (-> (DateTimeFormatterBuilder.)
-         (.appendPattern "yyyy-MM-dd['T'HH:mm:ss]")
-         (.optionalStart)
-         (.appendFraction ChronoField/MICRO_OF_SECOND, 0, 9, true)
-         (.optionalEnd)
-         (.optionalStart)
-         (.appendOffset "+HHMMss", "Z")
-         (.optionalEnd)
-         (.optionalStart)
-         (.appendOffset "+HH:MM:ss", "Z")
-         (.optionalEnd)
-         (.parseDefaulting ChronoField/HOUR_OF_DAY 0)
-         (.parseDefaulting ChronoField/OFFSET_SECONDS 0)
-         (.toFormatter))))
-
-;; the same shapes as `+string->date-format+`: a date, optionally with time,
-;; fraction and offset; no offset means UTC. .NET parses at most 7 fraction
-;; digits, so longer fractions are cut to 7 first.
-#?(:cljr
-   (def ^:private +string->date-formats+
-     (into-array String (for [t ["" "'T'HH:mm:ss" "'T'HH:mm:ss.FFFFFFF"]
-                              o ["" "K" "zzz" "zz"]]
-                          (str "yyyy-MM-dd" t o)))))
-
-(defn -string->date [x]
-  (if (string? x)
-    (try #?(:clj  (Date/from (Instant/from (.parse +string->date-format+ x)))
-            ;; truncated to milliseconds, like java.util.Date, js/Date and #inst on ClojureCLR
-            :cljr (let [d (.UtcDateTime (DateTimeOffset/ParseExact ^String (str/replace x #"(\.\d{7})\d+" "$1")
-                                                                   ^|System.String[]| +string->date-formats+
-                                                                   System.Globalization.CultureInfo/InvariantCulture
-                                                                   System.Globalization.DateTimeStyles/AssumeUniversal))]
-                    (.AddTicks d (- (mod (.Ticks d) TimeSpan/TicksPerMillisecond))))
-            :cljs (js/Date. (.getTime (goog.date.UtcDateTime/fromIsoString x))))
-         (catch #?(:cljs js/Error, :default Exception) _ x))
-    x))
-
-#?(:cljr
-   (defn -string->decimal [x]
-     (if (string? x)
-       (try (bigdec x)
+       (try (platform/parse-uri x)
             (catch Exception _ x))
        x)))
 
-#?(:clj
+(defn -string->date [x]
+  (if (string? x)
+    (try (platform/parse-date x)
+         (catch #?(:cljs js/Error, :default Exception) _ x))
+    x))
+
+#?(:cljs nil
+   :clj
    (defn -string->decimal [x]
      (if (string? x)
        (try (BigDecimal. ^String x)
+            (catch Exception _ x))
+       x))
+   :default
+   (defn -string->decimal [x]
+     (if (string? x)
+       (try (bigdec x)
             (catch Exception _ x))
        x)))
 
@@ -220,21 +169,9 @@
 
 (defn -any->any [x] x)
 
-#?(:clj
-   (def ^DateTimeFormatter +date->string-format+
-     (-> (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HH:mm:ss.SSSXXX")
-         (.withZone (ZoneId/of "UTC")))))
-
 (defn -date->string [x]
   (if (inst? x)
-    (try #?(:clj  (.format +date->string-format+ (Instant/ofEpochMilli (inst-ms x)))
-            ;; a DateTime with unspecified kind is taken as UTC, not local time
-            :cljr (let [^DateTime x x
-                        utc (if (= (.Kind x) DateTimeKind/Unspecified)
-                              (DateTime/SpecifyKind x DateTimeKind/Utc)
-                              (.ToUniversalTime x))]
-                    (.ToString utc "yyyy-MM-dd'T'HH:mm:ss.fffK" System.Globalization.CultureInfo/InvariantCulture))
-            :cljs (.toISOString x))
+    (try (platform/format-date x)
          (catch #?(:cljs js/Error, :default Exception) _ x))
     x))
 

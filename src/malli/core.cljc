@@ -10,8 +10,8 @@
   ;; Babashka reads both :bb and :clj, and a reader conditional picks the first matching
   ;; branch. A `#?(:bb x, :clj y, :default x)` form keeps bb out of the JVM-only :clj fast
   ;; path (interop bb doesn't support), so :bb can't be dropped even when it equals :default.
-  #?(:clj (:import #?(:bb  (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector PersistentArrayMap)
-                      :clj (clojure.lang Associative IPersistentCollection MapEntry IPersistentVector LazilyPersistentVector PersistentArrayMap))
+  #?(:clj (:import #?(:bb  (clojure.lang Associative IPersistentCollection IPersistentVector PersistentArrayMap)
+                      :clj (clojure.lang Associative IPersistentCollection IPersistentVector LazilyPersistentVector PersistentArrayMap))
                    (java.util.concurrent.atomic AtomicReference)
                    (java.util.regex Pattern))
      :cljr (:import (System.Text.RegularExpressions Regex))))
@@ -103,12 +103,41 @@
 (defprotocol ParserInfo
   (-parser-info [this opts]))
 
-(defn -ref-schema? [x] (#?(:cljs implements?, :default instance?) malli.core.RefSchema x))
-(defn -entry-parser? [x] (#?(:cljs implements?, :default instance?) malli.core.EntryParser x))
-(defn -entry-schema? [x] (#?(:cljs implements?, :default instance?) malli.core.EntrySchema x))
-(defn -cached? [x] (#?(:cljs implements?, :default instance?) malli.core.Cached x))
-(defn -ast? [x] (#?(:cljs implements?, :default instance?) malli.core.AST x))
-(defn -transformer? [x] (#?(:cljs implements?, :default instance?) malli.core.Transformer x))
+(defn -ref-schema? [x]
+  #?(:clj (instance? malli.core.RefSchema x)
+     :cljr (instance? malli.core.RefSchema x)
+     :cljs (implements? malli.core.RefSchema x)
+     :default (satisfies? RefSchema x)))
+
+(defn -entry-parser? [x]
+  #?(:clj (instance? malli.core.EntryParser x)
+     :cljr (instance? malli.core.EntryParser x)
+     :cljs (implements? malli.core.EntryParser x)
+     :default (satisfies? EntryParser x)))
+
+(defn -entry-schema? [x]
+  #?(:clj (instance? malli.core.EntrySchema x)
+     :cljr (instance? malli.core.EntrySchema x)
+     :cljs (implements? malli.core.EntrySchema x)
+     :default (satisfies? EntrySchema x)))
+
+(defn -cached? [x]
+  #?(:clj (instance? malli.core.Cached x)
+     :cljr (instance? malli.core.Cached x)
+     :cljs (implements? malli.core.Cached x)
+     :default (satisfies? Cached x)))
+
+(defn -ast? [x]
+  #?(:clj (instance? malli.core.AST x)
+     :cljr (instance? malli.core.AST x)
+     :cljs (implements? malli.core.AST x)
+     :default (satisfies? AST x)))
+
+(defn -transformer? [x]
+  #?(:clj (instance? malli.core.Transformer x)
+     :cljr (instance? malli.core.Transformer x)
+     :cljs (implements? malli.core.Transformer x)
+     :default (satisfies? Transformer x)))
 
 (extend-type #?(:cljs default, :default Object)
   FunctionSchema
@@ -306,7 +335,7 @@
 
 (defn- -re-alt-min-max [{min' :min, max' :max} child]
   (let [{min'' :min max'' :max} (-regex-min-max child true)]
-    (cond-> {:min (min (or min' miu/+max-size+) min'')} (and max' max'') (assoc :max (max max' max'')))))
+    (cond-> {:min (if min' (min min' min'') min'')} (and max' max'') (assoc :max (max max' max'')))))
 
 ;;
 ;; registry
@@ -563,7 +592,8 @@
           (-arange [^objects arr to]
            #?(:clj (let [-arr (object-array to)] (System/arraycopy arr 0 -arr 0 to) -arr)
               :cljr (let [-arr (object-array to)] (Array/Copy arr -arr (int to)) -arr)
-              :cljs (.slice arr 0 to)))]
+              :cljs (.slice arr 0 to)
+              :default (let [-arr (object-array to)] (dotimes [i to] (aset -arr i (aget arr i))) -arr)))]
     (let [{:keys [naked-keys lazy-refs]} props
           ca (object-array children)
           n (alength ca)
@@ -2240,7 +2270,7 @@
               (fn [& args]
                 (let [args (vec args), arity (count args)]
                   (when wrap-input
-                    (when-not (<= min arity (or max miu/+max-size+))
+                    (when-not (and (<= min arity) (or (nil? max) (<= arity max)))
                       (report ::invalid-arity {:arity arity, :arities #{{:min min :max max}}, :args args, :input input, :schema schema}))
                     (when-not (validate-input args)
                       (report ::invalid-input {:input input, :args args, :schema schema})))
@@ -2526,7 +2556,11 @@
 
 (defn into-schema?
   "Checks if x is a IntoSchema instance"
-  [x] (#?(:cljs implements?, :default instance?) malli.core.IntoSchema x))
+  [x]
+  #?(:clj (instance? malli.core.IntoSchema x)
+     :cljr (instance? malli.core.IntoSchema x)
+     :cljs (implements? malli.core.IntoSchema x)
+     :default (satisfies? IntoSchema x)))
 
 (defn into-schema
   "Creates a Schema instance out of type, optional properties map and children"
@@ -2577,7 +2611,11 @@
 
 (defn schema?
   "Checks if x is a Schema instance"
-  [x] (#?(:cljs implements?, :default instance?) malli.core.Schema x))
+  [x]
+  #?(:clj (instance? malli.core.Schema x)
+     :cljr (instance? malli.core.Schema x)
+     :cljs (implements? malli.core.Schema x)
+     :default (satisfies? Schema x)))
 
 (defn schema
   "Creates a Schema object from any of the following:
@@ -2958,7 +2996,7 @@
   {#?(:clj  Pattern,
       :cljr Regex,
       ;; closure will complain if you reference the global RegExp object.
-      :cljs (c/type #"")) (-re-schema true)})
+      :default (c/type #"")) (-re-schema true)})
 
 (defn comparator-schemas []
   (->> {:> >, :>= >=, :< <, :<= <=, := =, :not= not=}
@@ -3116,7 +3154,7 @@
   ([ns name ?schema data key f]
    (try
      (swap! -function-schemas* assoc-in [key ns name] (merge data {:schema (f ?schema), :ns ns, :name name}))
-     (catch #?(:clj Throwable, :cljr Exception, :cljs :default) ex
+     (catch #?(:clj Throwable, :cljs :default, :default Exception) ex
        (-fail! ::register-function-schema {:ns ns, :name name, :schema ?schema, :data data, :key key, :exception ex})))))
 
 #?(:cljs nil

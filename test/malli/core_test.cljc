@@ -3757,6 +3757,18 @@
       (is (false? (m/validate schema [:a [:b "bad"]])))
       (is (= [:a [:b 1]] (m/decode schema ["a" ["b" 1]] mt/json-transformer)))
       (is (= [[:a [:b 1]]] (m/parse vec-schema [[:a [:b 1]]])))
+      (is (true? (m/validate schema (mg/generate schema {:seed 0}))))))
+  (testing "recursive ref with equal-but-not-identical registry scopes"
+    (let [schemas (assoc (m/default-schemas) ::node [:or :int [:tuple :keyword [:ref ::node]]])
+          copying-reg (reify mr/Registry
+                        (-schema [_ type] (get schemas type))
+                        (-schemas [_] (into {} schemas)))
+          schema (m/schema [:ref ::node] {:registry copying-reg})
+          vec-schema (m/schema [:vector [:ref ::node]] {:registry copying-reg})]
+      (is (true? (m/validate schema [:a [:b 1]])))
+      (is (false? (m/validate schema [:a [:b "bad"]])))
+      (is (= [:a [:b 1]] (m/decode schema ["a" ["b" "1"]] mt/string-transformer)))
+      (is (= [[:a [:b 1]]] (m/parse vec-schema [[:a [:b 1]]])))
       (is (true? (m/validate schema (mg/generate schema {:seed 0})))))))
 
 #?(:bb nil ;; Babashka doesn't support reifying Object / IHashEq
@@ -3797,5 +3809,50 @@
          (is (zero? @calls)))
        (testing "generator"
          (reset! calls 0)
-         (is (true? (m/validate schema (mg/generate schema {:seed 0}))))
-         (is (zero? @calls))))))
+         (let [generated (mg/generate schema {:seed 0})]
+           (is (zero? @calls))
+           (is (true? (m/validate schema generated))))))))
+
+#?(:bb nil ;; Babashka doesn't support reifying Object / IHashEq
+   :clj
+   (deftest ref-schema-identical-scope-short-circuits-test
+     (let [calls (atom 0)
+           schemas-calls (atom 0)
+           spy-key (reify
+                     Object
+                     (equals [this other] (swap! calls inc) (identical? this other))
+                     (hashCode [_] (swap! calls inc) 42)
+                     clojure.lang.IHashEq
+                     (hasheq [_] (swap! calls inc) 42))
+           base (assoc (merge (m/default-schemas)
+                              {::node [:or :int [:tuple :keyword [:ref ::node]]]})
+                       spy-key :int)
+           reg (reify mr/Registry
+                 (-schema [_ type] (get base type))
+                 (-schemas [_] (swap! schemas-calls inc) base))
+           schema (m/schema [:ref ::node] {:registry reg})
+           vec-schema (m/schema [:vector [:ref ::node]] {:registry reg})
+           valid [:a [:b [:c [:d 1]]]]
+           encoded ["a" ["b" ["c" ["d" "1"]]]]]
+       (testing "validator"
+         (reset! calls 0)
+         (reset! schemas-calls 0)
+         (is (true? ((m/validator schema) valid)))
+         (is (= 2 @schemas-calls))
+         (is (zero? @calls)))
+       (testing "decoder"
+         (reset! calls 0)
+         (reset! schemas-calls 0)
+         (is (= valid ((m/decoder schema mt/string-transformer) encoded)))
+         ;; 2 from -transformer + 2 from :or's -validator (depth 4 would be 10 without cycle hits)
+         (is (= 4 @schemas-calls))
+         (is (zero? @calls)))
+       (testing "parser"
+         (reset! calls 0)
+         (is (= [valid] ((m/parser vec-schema) [valid])))
+         (is (zero? @calls)))
+       (testing "generator"
+         (reset! calls 0)
+         (let [generated (mg/generate schema {:seed 0})]
+           (is (zero? @calls))
+           (is (true? (m/validate schema generated))))))))

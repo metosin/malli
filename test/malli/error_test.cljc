@@ -4,10 +4,8 @@
             [malli.core-test]
             [malli.error :as me]
             [malli.generator :as mg]
-            [malli.util :as mu]
-            #?(:clj [malli.test-macros :refer [when-env]]
-               :cljr [malli.test-macros :refer [when-env]]))
-  #?(:cljs (:require-macros [malli.test-macros :refer [when-env]]))
+            [malli.test-macros :refer [when-env]]
+            [malli.util :as mu])
   #?(:cljs (:import (goog Uri))))
 
 (deftest error-message-test

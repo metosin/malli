@@ -375,6 +375,8 @@
         [:map [:x {:optional true} string?]] :y string? [:map [:x {:optional true} 'string?] [:y 'string?]]
         [:map [:x string?]] [:y {:optional true}] string? [:map [:x 'string?] [:y {:optional true} 'string?]]
         [:map [:x string?]] [] int? ::throws
+        [:map [:x string?] [:y string?]] :x nil [:map [:y 'string?]]
+        [:map [:x string?] [:y string?]] :x false [:map [:y 'string?]]
 
         [:vector string?] 0 int? [:vector 'int?]
         [:vector string?] 1 int? [:vector 'int?]
@@ -412,7 +414,12 @@
 
         [:schema string?] 0 int? [:schema 'int?]
         [:schema string?] 0 "invalid" ::throws
-        [:schema string?] 1 int? ::throws))))
+        [:schema string?] 1 int? ::throws)
+
+      (testing "nil or false value removes the entry, also with options"
+        (let [options {:registry (m/default-schemas)}]
+          (is (form= [:map [:y 'string?]] (mu/assoc [:map [:x string?] [:y string?]] :x nil options)))
+          (is (form= [:map [:y 'string?]] (mu/assoc [:map [:x string?] [:y string?]] :x false options))))))))
 
 (deftest get-in-test
   (is (mu/equals boolean?
@@ -1088,6 +1095,121 @@
                  (mu/assoc-in [:foo :bar] :int)
                  (mu/assoc-in [:foo :baz] :int)
                  (mu/closed-schema)))))
+
+(deftest test-928
+  (testing "mu/assoc uses options for the value, also when the schema is already a Schema"
+    (let [options {:registry (merge {:address :string} (m/default-schemas))}
+          schema (-> [:map [:job [:map [:title :string]]]]
+                     (mu/get :job))]
+      (is (form= [:map [:title :string] [:location :string]]
+                 (mu/assoc schema :location :address options)))
+      (is (form= [:map [:title :string] [:location {:optional true} :string]]
+                 (mu/assoc schema [:location {:optional true}] :address options)))
+      (testing "mu/assoc-in"
+        (is (form= [:map [:title :string] [:location :string]]
+                   (mu/assoc-in schema [:location] :address options)))
+        (is (form= [:map [:title :string] [:a [:map [:location :string]]]]
+                   (mu/assoc-in schema [:a :location] :address options))))
+      (testing "the property registry of the schema is used first, then the given one"
+        (let [options {:registry (merge {::a :string, ::b :string} (m/default-schemas))}]
+          (doseq [?schema [[:map {:registry {::a :int}} [:x ::a]]
+                           (m/schema [:map {:registry {::a :int}} [:x ::a]])]]
+            (let [schema (-> ?schema
+                             (mu/assoc :y ::a options)
+                             (mu/assoc :z ::b options))]
+              (is (form= [:map {:registry {::a :int}} [:x ::a] [:y ::a] [:z ::b]] schema))
+              (is (m/validate schema {:x 1, :y 1, :z "z"}))
+              (is (not (m/validate schema {:x 1, :y "y", :z "z"})))))))
+      (testing "other options are used too, the given options first"
+        (let [schema (-> (m/schema [:map [:x :int]] {::own 1, ::shared :schema})
+                         (mu/assoc :location :address (assoc options ::given 2, ::shared :given)))]
+          (doseq [schema [schema (mu/get schema :location)]]
+            (is (= {::own 1, ::given 2, ::shared :given}
+                   (select-keys (m/options schema) [::own ::given ::shared])))))))))
+
+(deftest options-test
+  (let [registry (merge (m/default-schemas) (mu/schemas))
+        custom-string (m/-simple-schema {:type :string, :pred int?})
+        own {:registry (assoc registry ::own :int, ::shared :int)}
+        given {:registry (assoc registry ::given :string, ::shared :string, :string custom-string)}
+        form [:map [:x :int]]
+        schemas {"data" form
+                 "Schema" (m/schema form)
+                 "Schema with options" (m/schema form own)
+                 "Schema with property registry" (m/schema [:map {:registry {::local :int}} [:x :int]])}
+        entry-schema (fn [schema] (mu/get schema :y))]
+    (doseq [[label ?schema] schemas
+            [fname f] {"assoc" #(mu/assoc ?schema :y %1 %2)
+                       "assoc-in" #(mu/assoc-in ?schema [:y] %1 %2)
+                       "transform-entries" (fn [v options] (mu/transform-entries ?schema #(conj (vec %) [:y v]) options))
+                       "merge" #(mu/merge ?schema [:map [:y %1]] %2)
+                       "union" #(mu/union ?schema [:map [:y %1]] %2)}]
+      (testing (str fname " on " label)
+        (testing "uses the given options"
+          (is (= ::given (m/form (entry-schema (f ::given given))))))
+        (testing "given options override the options of the schema and the default registry"
+          (is (m/validate (entry-schema (f :string given)) 1))
+          (is (m/validate (entry-schema (f ::shared given)) 1)))
+        (testing "result has the given options"
+          (is (= ::given (m/form (entry-schema (mu/assoc (f :int given) :y ::given))))))))
+
+    (testing "options of the schema are kept"
+      (let [schema (m/schema form own)]
+        (doseq [schema [(mu/assoc schema :y :int given)
+                        (mu/assoc-in schema [:y] :int given)
+                        (mu/optional-keys schema given)
+                        (mu/merge schema [:map [:y :int]])
+                        (mu/merge [:map [:y :int]] schema)
+                        (mu/merge schema [:map [:y :int]] given)
+                        (mu/merge schema [:and [:map [:y :int]] :map])
+                        (mu/union schema [:map [:y :int]])]]
+          (is (m/schema ::own (m/options schema))))
+        (is (m/schema ::own (m/options (mu/get (mu/union (m/schema [:map [:x :string]]) schema) :x))))))
+
+    (testing "merge uses options of the last schema first"
+      (let [s1 (m/schema form {:registry (assoc registry ::a :int, ::b :int), ::shared 1})
+            s2 (m/schema form {:registry (assoc registry ::a :string), ::shared 2})
+            schema (-> (mu/merge s1 s2) (mu/assoc :a ::a) (mu/assoc :b ::b))]
+        (is (= 2 (::shared (m/options schema))))
+        (is (m/validate schema {:x 1, :a "a", :b 1}))))
+
+    (testing "merge distributing over :multi"
+      (let [multi (m/schema [:multi {:dispatch :x} [1 [:map [:x :int]]]] own)]
+        (doseq [schema [(mu/merge multi [:map [:y ::given]] given)
+                        (mu/merge [:map [:y ::given]] multi given)]]
+          (is (= :multi (m/type schema)))
+          (is (m/schema ::own (m/options schema)))
+          (is (m/schema ::given (m/options schema))))))
+
+    (testing "merge works when registry of the schemas doesn't have the schemas merge uses"
+      (let [options {:registry (select-keys registry [:map :int :string])}]
+        (is (form= [:map [:x [:or :int :string]]]
+                   (mu/union (m/schema [:map [:x :int]] options) (m/schema [:map [:x :string]] options))))))
+
+    (testing "merge doesn't keep options used for creating the property registry schemas"
+      (let [schema (mu/merge (m/schema [:schema {:registry {::m [:map [:x :int]]}} ::m]) [:map [:y :int]])]
+        (is (thrown? #?(:cljs js/Error, :default Exception)
+                     (mu/assoc schema :z [:ref ::missing])))))
+
+    (testing "using the same options repeatedly doesn't grow the registry"
+      (let [layers #(count (:layers (::mu/registry-layers (m/options %))))]
+        (doseq [?schema (vals schemas)
+                f [#(mu/assoc % :y ::given given)
+                   #(mu/optional-keys % given)]
+                :let [schemas (iterate f (f (m/schema ?schema)))]]
+          (is (= (layers (first schemas)) (layers (nth schemas 5)))))))
+
+    (testing "lens functions on declarative schemas keep the options"
+      (is (form= [:merge [:map [:x :int]] [:map [:y ::own]]]
+                 (-> (m/schema [:merge [:map [:x :int]] [:map [:y :int]]] own)
+                     (mu/assoc 1 [:map [:y ::own]])))))
+
+    (testing "update uses the options of a schema returned from the function"
+      (is (= [:map [:x ::given]] (m/form (mu/update form :x (constantly (m/schema ::given given)))))))
+
+    (testing "update-in uses the property registry of a nested schema for missing maps"
+      (is (form= [:map [:a [:map {:registry {::local :int}} [:b [:map [:c ::local]]]]]]
+                 (mu/update-in [:map [:a [:map {:registry {::local :int}}]]] [:a :b :c] (constantly ::local)))))))
 
 (deftest update-entry-properties-test
   (is (= [:map [:me {:a 1, :b 1} :int]]

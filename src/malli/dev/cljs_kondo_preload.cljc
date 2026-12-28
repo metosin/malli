@@ -1,5 +1,7 @@
 (ns ^:no-doc malli.dev.cljs-kondo-preload
   "Shadow-cljs preload for browser builds, used to persist clj-kondo config collected from function schemas to disk during development."
+  ;; No macros here: this makes shadow-cljs load the :clj side of this file, which
+  ;; registers the `worker/do-relay-msg` method that writes the config to disk.
   #?(:cljs (:require-macros [malli.dev.cljs-kondo-preload]))
   (:require [malli.clj-kondo :as clj-kondo]
             #?@(:cljs

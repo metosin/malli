@@ -8,10 +8,9 @@
             [malli.core :as m]
             [malli.generator :as mg]
             [malli.json-schema-test :as json-schema-test]
+            [malli.test-macros :refer [when-env]]
             [malli.util :as mu]
-            #?(:cljs ["@js-joda/timezone/dist/js-joda-timezone-10-year-range"]
-               :default [malli.test-macros :refer [when-env]]))
-  #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])))
+            #?(:cljs ["@js-joda/timezone/dist/js-joda-timezone-10-year-range"])))
 
 (defn shrink [?schema]
   (-> (quick-check 1 (for-all [s (mg/generator ?schema)] false) {:seed 0})

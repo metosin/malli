@@ -1,4 +1,5 @@
 (ns malli.impl.util
+  #?(:cljs (:require-macros malli.impl.util))
   #?(:clj (:import #?(:bb  (clojure.lang MapEntry)
                       :clj (clojure.lang MapEntry LazilyPersistentVector))
                    (java.util.concurrent TimeoutException TimeUnit FutureTask))

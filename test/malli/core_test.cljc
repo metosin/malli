@@ -9,12 +9,11 @@
             [malli.error :as me]
             [malli.impl.util :as miu]
             [malli.registry :as mr]
+            [malli.test-macros :refer [when-env]]
             [malli.transform :as mt]
-            [malli.util :as mu]
-            #?(:clj [malli.test-macros :refer [when-env]]
-               :cljr [malli.test-macros :refer [when-env]]))
-  #?(:cljs (:require-macros [malli.test-macros :refer [when-env]])
-     :default (:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))))
+            [malli.util :as mu])
+  #?@(:cljs []
+      :default [(:import (clojure.lang IFn PersistentArrayMap PersistentHashMap))]))
 
 (defn with-schema-forms [result]
   (some-> result

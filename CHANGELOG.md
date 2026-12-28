@@ -34,12 +34,16 @@ Malli is in well matured [alpha](README.md#alpha).
 * `malli.dot/transform` and `malli.plantuml/transform` work with schemas referenced via the `:registry` option, showing them as entities [#1060](https://github.com/metosin/malli/issues/1060)
   * **BREAKING**: references to schemas outside the schema itself, including the default registry, are now followed and shown as entities, instead of as links to undeclared nodes
   * a named root schema such as `"Curve"` is shown as its own entity, var references are named by their symbol (`my.ns/Foo`) and same-named schemas from different local registries are kept apart
+* `malli.util/distinct-by` removes duplicates also when the key is `nil` or `false` [#1352](https://github.com/metosin/malli/pull/1352)
+  * elements missing the key count as `nil`, so only the first of them is kept
 
 ### Performance
 
 * Faster `malli.instrument/collect!` (and so `malli.dev/start!`) with many namespaces [#1295](https://github.com/metosin/malli/pull/1295)
 * Fewer allocations when validating and parsing closed `:map` schemas [#1347](https://github.com/metosin/malli/pull/1347)
 * Fewer allocations in the regex engine used by sequence schemas (`:cat`, `:alt`, `:*`, ...) [#1350](https://github.com/metosin/malli/pull/1350)
+* Faster creation of validators, transformers, parsers and generators for schemas with `:ref`s when using large registries [#1349](https://github.com/metosin/malli/pull/1349), [#1351](https://github.com/metosin/malli/pull/1351)
+  * `malli.registry/composite-registry` reuses its merged schemas while the schemas of its child registries are unchanged
 * `malli.experimental.describe/describe` doesn't walk the children of a schema that has a `:description` [#1344](https://github.com/metosin/malli/pull/1344)
 
 ### Improvements

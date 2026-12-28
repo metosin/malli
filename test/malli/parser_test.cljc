@@ -307,4 +307,7 @@
     ;; a stack overflow can't be caught on .NET, it ends the process
     #?(:cljr nil
        :default (is (try (:simple-parser (m/-parser-info s nil))
-                         (catch #?(:bb Throwable :clj StackOverflowError :cljs js/Error) _ true))))))
+                         (catch #?(:bb Throwable
+                                   :clj StackOverflowError
+                                   :cljs js/Error
+                                   :default Exception) _ true))))))

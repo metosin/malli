@@ -1,0 +1,35 @@
+(ns ^:no-doc malli.impl.platform
+  "See platform.clj"
+  (:require [clojure.string :as str]))
+
+(def max-double Double/MaxValue)
+(defn next-up
+  "Smallest double greater than the finite double x, or ##Inf if there is none."
+  [x]
+  (Math/BitIncrement (double x)))
+
+(defn parse-uri [s] (System.Uri. ^String s System.UriKind/RelativeOrAbsolute))
+
+;; the same shapes as in platform.clj: a date, optionally with time,
+;; fraction and offset; no offset means UTC. .NET parses at most 7 fraction
+;; digits, so longer fractions are cut to 7 first.
+(def ^:private parse-date-formats
+  (into-array String (for [t ["" "'T'HH:mm:ss" "'T'HH:mm:ss.FFFFFFF"]
+                           o ["" "K" "zzz" "zz"]]
+                       (str "yyyy-MM-dd" t o))))
+
+(defn parse-date [s]
+  ;; truncated to milliseconds, like java.util.Date, js/Date and #inst on ClojureCLR
+  (let [d (.UtcDateTime (DateTimeOffset/ParseExact ^String (str/replace s #"(\.\d{7})\d+" "$1")
+                                                   ^|System.String[]| parse-date-formats
+                                                   System.Globalization.CultureInfo/InvariantCulture
+                                                   System.Globalization.DateTimeStyles/AssumeUniversal))]
+    (.AddTicks d (- (mod (.Ticks d) TimeSpan/TicksPerMillisecond)))))
+
+(defn format-date [x]
+  ;; a DateTime with unspecified kind is taken as UTC, not local time
+  (let [^DateTime x x
+        utc (if (= (.Kind x) DateTimeKind/Unspecified)
+              (DateTime/SpecifyKind x DateTimeKind/Utc)
+              (.ToUniversalTime x))]
+    (.ToString utc "yyyy-MM-dd'T'HH:mm:ss.fffK" System.Globalization.CultureInfo/InvariantCulture)))

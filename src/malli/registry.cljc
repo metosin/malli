@@ -4,23 +4,29 @@
 
 #?(:cljs (goog-define mode "default")
    :clj  (def mode (or (System/getProperty "malli.registry/mode") "default"))
-   :cljr (def mode (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_MODE") "default")))
+   :cljr (def mode (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_MODE") "default"))
+   :default (def mode "default"))
 
 #?(:cljs (goog-define type "default")
    :clj  (def type (or (System/getProperty "malli.registry/type") "default"))
-   :cljr (def type (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_TYPE") "default")))
+   :cljr (def type (or (Environment/GetEnvironmentVariable "MALLI_REGISTRY_TYPE") "default"))
+   :default (def type "default"))
 
 (defprotocol Registry
   (-schema [this type] "returns the schema from a registry")
   (-schemas [this] "returns all schemas from a registry"))
 
-(defn registry? [x] (#?(:cljs implements?, :default instance?) malli.registry.Registry x))
+(defn registry? [x]
+  #?(:clj (instance? malli.registry.Registry x)
+     :cljr (instance? malli.registry.Registry x)
+     :cljs (implements? malli.registry.Registry x)
+     :default (satisfies? Registry x)))
 
 (defn fast-registry [m]
   (let [fm #?(:clj (doto (HashMap. 1024 0.25) (.putAll ^Map m)), :default m)]
     (reify
       Registry
-      (-schema [_ type] #?(:cljr (get fm type), :default (.get fm type)))
+      (-schema [_ type] #?(:clj (.get fm type), :cljs (.get fm type), :default (get fm type)))
       (-schemas [_] m))))
 
 (defn simple-registry [m]

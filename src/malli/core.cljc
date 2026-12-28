@@ -2371,7 +2371,7 @@
           LensSchema
           (-keep [_])
           (-get [_ key default] (if (= ::in key) @schema (get children key default)))
-          (-set [_ key value] (into-schema type properties (assoc children key value)))
+          (-set [this key value] (-set-assoc-children this key value))
           DistributiveSchema
           (-distributive-schema? [_] (-distributive-schema? schema))
           (-distribute-to-children [_ f options] (-distribute-to-children schema f options))

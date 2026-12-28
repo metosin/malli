@@ -1690,6 +1690,32 @@ Lifted `clojure.core` function to work with schemas: `select-keys`, `dissoc`, `g
 ; [:tags [:set :keyword]]]
 ```
 
+Functions which create a new schema (`mu/assoc`, `mu/assoc-in`, `mu/merge`, `mu/union`, `mu/transform-entries`, `mu/optional-keys`, `mu/select-keys` etc.) take options as the last argument. The options are used also when the schema is already created, and the returned schema has the combined options. References are looked up in this order:
+
+1. the `:registry` property of the schema
+2. the given options
+3. the options the schema was created with
+
+```clojure
+(def options
+  {:registry (merge (m/default-schemas) {::country [:enum "fi" "po"]})})
+
+(-> (m/schema [:map [:address [:map [:street :string]]]])
+    (mu/get :address)
+    (mu/assoc :country ::country options)
+    (m/validate {:street "Ahlmanintie", :country "fi"}))
+;; => true
+```
+
+`mu/update` and `mu/update-in` pass all the extra arguments to the function, so use the options in the function:
+
+```clojure
+(-> (m/schema [:map [:country :string]])
+    (mu/update :country (fn [_] (m/schema ::country options)))
+    (m/validate {:country "se"}))
+;; => false
+```
+
 Making keys optional or required:
 
 ```clojure

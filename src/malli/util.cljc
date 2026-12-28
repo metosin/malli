@@ -1,7 +1,8 @@
 (ns malli.util
   (:refer-clojure :exclude [merge select-keys find get get-in dissoc assoc update assoc-in update-in keys])
   (:require [clojure.core :as c]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [malli.registry :as mr]))
 
 (declare path->in find)
 
@@ -29,6 +30,60 @@
 
 (defn- -ok-to-close-or-open? [schema options]
   (and (= :map (m/type schema options)) (-> schema m/properties :closed false? not)))
+
+;;
+;; options
+;;
+
+(defn- -registry-layers
+  "Returns the registries combined into the registry of the options by [[-layer-options]],
+  or just the registry of the options."
+  [{:keys [registry] ::keys [registry-layers]}]
+  (cond
+    (and registry-layers (identical? registry (:registry registry-layers))) (:layers registry-layers)
+    registry [registry]))
+
+(defn- -conj-identical [acc x]
+  (if (some #(identical? x %) acc) acc (conj acc x)))
+
+(defn- -layer-options
+  "Combines a sequence of options, the first ones taking precedence. References are looked up
+  from the registries of the options in the same order, and last from the default registry
+  if `default?` is true. Each registry is used only once, so combining the same options
+  repeatedly doesn't grow the registry."
+  [optionss default?]
+  (let [layers (cond-> (reduce -conj-identical [] (mapcat -registry-layers optionss))
+                 default? (-conj-identical m/default-registry))
+        registry (if (next layers) (apply mr/composite-registry layers) (first layers))]
+    (cond-> (reduce c/merge nil (reverse optionss))
+      registry (c/assoc :registry registry)
+      (next layers) (c/assoc ::registry-layers {:registry registry, :layers layers}))))
+
+(defn- -schema
+  "Like [[malli.core/schema]], but the options are used also when ?schema is already a Schema.
+  The registry in the properties of the Schema is used first, then the given options and
+  last the options the Schema was created with."
+  [?schema options]
+  (if (and options (m/schema? ?schema) (not (identical? options (m/-options ?schema))))
+    (let [registry (when (:registry options) (:registry (m/-properties ?schema)))]
+      (m/-update-options ?schema (fn [own]
+                                   (-layer-options (cond->> [options own] registry (cons {:registry registry}))
+                                                   (and (:registry options) (not (:registry own)))))))
+    (m/schema ?schema options)))
+
+(defn- -merge-options
+  "Options for a Schema merged from s1 and s2: the given options first, then those of s2 and s1.
+  Options that only affect how s1 and s2 were created are not included."
+  [options s1 s2]
+  (let [o1 (m/-options s1), o2 (m/-options s2)]
+    (if (and (identical? options o1) (identical? options o2))
+      options
+      (let [own #(c/dissoc % ::m/allow-invalid-refs :merge-default :merge-required)]
+        (if (and (identical? (:registry options) (:registry o1))
+                 (identical? (:registry options) (:registry o2)))
+          (c/merge (own o1) (own o2) options)
+          ;; the default registry is included as the merge itself uses e.g. :map, :and and :or
+          (-layer-options [options (own o2) (own o1)] true))))))
 
 ;;
 ;; public api
@@ -59,6 +114,9 @@
   * with two :map entries, `:merge-entries` fn is used (default last one wins)
   * with any other schemas, `:merge-default` fn is used (default last one wins)
 
+  A new merged schema has the given options, then those of `schema2` and `schema1`, in that order
+  of precedence.
+
   | key               | description
   | ------------------|-------------
   | `:merge-default`  | `schema1 schema2 options -> schema` fn to merge unknown entries
@@ -78,14 +136,17 @@
          bear (fn [p1 p2] (if (and p1 p2) (c/merge p1 p2) (or p1 p2)))
          tear (fn [t s] (if (= :map t) [nil s] (concat [(m/properties s)] (m/children s))))
          join (fn [[p1 c1 & cs1] [p2 c2 & cs2]]
-                (m/into-schema :and (bear p1 p2) (concat [(merge c1 c2 options)] cs1 cs2) options))]
+                (m/into-schema :and (bear p1 p2) (concat [(merge c1 c2 options)] cs1 cs2) (-merge-options options s1 s2)))
+         distribute (fn [s f] (let [options' (-merge-options options s1 s2)]
+                                (-> (m/-distribute-to-children s f options)
+                                    (m/-update-options (constantly options')))))]
      (cond
        (nil? s1) s2
        (nil? s2) s1
        ;; right-distributive: [:merge [:multi M1 M2 ...] M3] => [:multi [:merge M1 M3] [:merge M2 M3] ...]
-       (and can-distribute? (m/-distributive-schema? s1)) (m/-distribute-to-children s1 (fn [s _options] (merge s s2 options)) options)
+       (and can-distribute? (m/-distributive-schema? s1)) (distribute s1 (fn [s _options] (merge s s2 options)))
        ;; left-distributive:  [:merge M1 [:multi M2 M3 ...]] => [:multi [:merge M1 M2] [:merge M1 M3] ...]
-       (and can-distribute? (m/-distributive-schema? s2)) (m/-distribute-to-children s2 (fn [s _options] (merge s1 s options)) options)
+       (and can-distribute? (m/-distributive-schema? s2)) (distribute s2 (fn [s _options] (merge s1 s options)))
        (not (and (-> t1 #{:map :and}) (-> t2 #{:map :and}))) (merge-default s1 s2 options)
        (not (and (-> t1 (= :map)) (-> t2 (= :map)))) (join (tear t1 s1) (tear t2 s2))
        :else (let [p (bear (m/-properties s1) (m/-properties s2))
@@ -98,14 +159,14 @@
                                                                e1))) [] form)
                                         (do (swap! ks conj k2) (conj form e2))))
                                     [] (into (m/-children s1) (m/-children s2)))]
-               (m/into-schema :map p children options))))))
+               (m/into-schema :map p children (-merge-options options s1 s2)))))))
 
 (defn union
   "Union of two schemas. See [[merge]] for more details."
   ([?schema1 ?schema2]
    (union ?schema1 ?schema2 nil))
   ([?schema1 ?schema2 options]
-   (let [merge-default (fn [s1 s2 options] (if (equals s1 s2) s1 (m/schema [:or s1 s2] options)))
+   (let [merge-default (fn [s1 s2 options] (if (equals s1 s2) s1 (m/schema [:or s1 s2] (-merge-options options s1 s2))))
          merge-required (fn [r1 r2] (and r1 r2))]
      (merge ?schema1 ?schema2 (-> options
                                   (c/update :merge-default (fnil identity merge-default))
@@ -240,12 +301,13 @@
 ;;
 
 (defn transform-entries
-  "Transforms entries with f."
+  "Transforms entries with f. The entries returned from f are parsed using the `options` like
+  in [[malli.util/assoc]]."
   ([?schema f]
    (transform-entries ?schema f nil))
   ([?schema f options]
-   (let [schema (m/deref-all (m/schema ?schema options))]
-     (m/into-schema (m/-parent schema) (m/-properties schema) (f (m/-children schema)) (or (m/options schema) options)))))
+   (let [schema (-schema (m/deref-all (m/schema ?schema options)) options)]
+     (m/-set-children schema (f (m/-children schema))))))
 
 (defn optional-keys
   "Makes map keys optional."
@@ -337,17 +399,25 @@
   Key can also be a vector of [key props override?] if you want to set properties for the key-value pair.
   The boolean override? decides if existing props for the key are to be overwritten. Defaults to true.
 
-  If key is a vector, use [key] to avoid a conflict with the aforementioned feature."
+  If key is a vector, use [key] to avoid a conflict with the aforementioned feature.
+
+  If `options` are given, they are used for parsing the value also when ?schema is already
+  a Schema, e.g. one returned by [[get]]. They take precedence over the options the Schema was
+  created with, but not over the `:registry` in the properties of the Schema. The returned
+  Schema has the combined options."
   ([?schema key value]
    (assoc ?schema key value nil))
   ([?schema key value options]
-   (m/-set (m/schema ?schema options) key value)))
+   (m/-set (-schema ?schema options) key value)))
 
 (defn update
   "Like [[clojure.core/update]], but for LensSchema instances.
 
   See [[malli.util/assoc]] for a description of [key props override?] feature.
-  If key is a vector, use [key] instead."
+  If key is a vector, use [key] instead.
+
+  All `args` are passed to `f`, so there is no options argument. If the new value needs options,
+  return a Schema created with them from `f`, e.g. `(m/schema ?schema options)`."
   [schema key f & args]
   (m/-set (m/schema schema) key (apply f (get schema key) args)))
 
@@ -373,21 +443,25 @@
   "Like [[clojure.core/assoc-in]], but for LensSchemas.
 
   See [[malli.util/assoc]] for a description of [key props override?] feature.
-  If key is a vector, use [key] instead."
+  If key is a vector, use [key] instead.
+
+  The `options` are used like in [[malli.util/assoc]]."
   ([?schema ks value]
    (assoc-in ?schema ks value nil))
   ([?schema [k & ks] value options]
-   (let [schema (m/schema ?schema options)]
-     (assoc schema k (if ks (assoc-in (get schema k (m/schema :map (m/options schema))) ks value) value)))))
+   (let [schema (-schema ?schema options)]
+     (assoc schema k (if ks (assoc-in (get schema k (m/schema :map (m/-options schema))) ks value options) value)))))
 
 (defn update-in
   "Like [[clojure.core/update-in]], but for LensSchemas.
 
   See [[malli.util/assoc]] for a description of [key props override?] feature.
-  If key is a vector, use [key] instead."
+  If key is a vector, use [key] instead.
+
+  See [[malli.util/update]] on using options."
   [schema ks f & args]
   (letfn [(up [s [k & ks] f args]
-            (assoc s k (if ks (up (get s k (m/schema :map (m/options schema))) ks f args)
+            (assoc s k (if ks (up (get s k (m/schema :map (m/options s))) ks f args)
                               (apply f (get s k) args))))]
     (up schema ks f args)))
 

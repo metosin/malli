@@ -36,6 +36,11 @@ Malli is in well matured [alpha](README.md#alpha).
   * a named root schema such as `"Curve"` is shown as its own entity, var references are named by their symbol (`my.ns/Foo`) and same-named schemas from different local registries are kept apart
 * `malli.util/distinct-by` removes duplicates also when the key is `nil` or `false` [#1352](https://github.com/metosin/malli/pull/1352)
   * elements missing the key count as `nil`, so only the first of them is kept
+* `malli.util` functions use the given options consistently, also when the schema is already created, e.g. one from `mu/get` [#928](https://github.com/metosin/malli/issues/928), [#1330](https://github.com/metosin/malli/pull/1330)
+  * **BREAKING**: options given to `mu/assoc`, `mu/assoc-in`, `mu/transform-entries`, `mu/optional-keys`, `mu/required-keys`, `mu/select-keys`, `mu/rename-keys` and `mu/dissoc` take precedence over the options an existing schema was created with. Previously they were ignored if the schema had options, and `mu/assoc` always ignored them for an existing schema. The `:registry` property of the schema is still used first
+  * **BREAKING**: schemas returned from `mu/merge` and `mu/union` keep the options of the merged schemas, after the given options. Previously they had only the given options
+  * `mu/update-in` uses the options and the property registry of the nested schema when creating missing maps
+  * `mu/assoc` on `:merge`, `:union` and `:select-keys` schemas keeps the options of the schema
 
 ### Performance
 

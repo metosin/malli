@@ -131,3 +131,83 @@
                                :car "second"
                                :cdr "junk"}})))
             (is (= [] (new-loads!)))))))))
+
+(deftest composite-registry-schemas-cache-test
+  (let [local {:a (m/-int-schema)}
+        defaults (m/default-schemas)]
+    (testing "merged schemas are identical while the children are unchanged"
+      (let [registry (mr/composite-registry local defaults)
+            schemas (mr/-schemas registry)]
+        (is (= (merge defaults local) schemas))
+        (is (identical? schemas (mr/-schemas registry)))
+        (is (identical? schemas (mr/-schemas registry)))))
+
+    (testing "first registry wins, like with -schema"
+      (let [a (m/-int-schema), b (m/-string-schema)
+            registry (mr/composite-registry {:x a} {:x b, :y b})]
+        (is (identical? a (mr/-schema registry :x)))
+        (is (identical? a (:x (mr/-schemas registry))))
+        (is (identical? b (:y (mr/-schemas registry))))))
+
+    (testing "empty and single registries"
+      (is (nil? (mr/-schemas (mr/composite-registry))))
+      (is (identical? local (mr/-schemas (mr/composite-registry local)))))
+
+    (testing "mutable-registry changes are picked up"
+      (let [registry* (atom {})
+            registry (mr/composite-registry local (mr/mutable-registry registry*))
+            schemas (mr/-schemas registry)]
+        (is (= #{:a} (set (keys schemas))))
+        (is (identical? schemas (mr/-schemas registry)))
+        (swap! registry* assoc :b (m/-string-schema))
+        (let [schemas' (mr/-schemas registry)]
+          (is (= #{:a :b} (set (keys schemas'))))
+          (is (identical? schemas' (mr/-schemas registry)))
+          (swap! registry* dissoc :b)
+          (is (= #{:a} (set (keys (mr/-schemas registry)))))
+          (is (thrown? #?(:cljs js/Error, :default Exception) (m/schema :b {:registry registry})))
+          (reset! registry* {:c (m/-string-schema)})
+          (is (= #{:a :c} (set (keys (mr/-schemas registry)))))
+          (is (true? (m/validate :c "c" {:registry registry}))))))
+
+    (testing "dynamic-registry bindings are picked up"
+      (let [registry (mr/composite-registry local (mr/dynamic-registry))
+            schemas (mr/-schemas registry)
+            bound {:b (m/-string-schema)}]
+        (is (= #{:a} (set (keys schemas))))
+        (binding [mr/*registry* bound]
+          (is (= #{:a :b} (set (keys (mr/-schemas registry)))))
+          (is (identical? (mr/-schemas registry) (mr/-schemas registry))))
+        (is (= #{:a} (set (keys (mr/-schemas registry)))))))
+
+    (testing "nil schemas from a child"
+      (let [registry (mr/composite-registry local (mr/var-registry))]
+        (is (= local (mr/-schemas registry)))
+        (is (identical? (mr/-schemas registry) (mr/-schemas registry))))
+      (let [registry (mr/composite-registry (mr/var-registry) local defaults)
+            schemas (mr/-schemas registry)]
+        (is (= (merge defaults local) schemas))
+        (is (identical? schemas (mr/-schemas registry))))
+      (is (nil? (mr/-schemas (mr/composite-registry (mr/var-registry) (mr/var-registry))))))
+
+    (testing "nested composite registries"
+      (let [registry* (atom {})
+            inner (mr/composite-registry (mr/mutable-registry registry*) defaults)
+            outer (mr/composite-registry local inner (mr/var-registry))
+            schemas (mr/-schemas outer)]
+        (is (= (merge defaults local) schemas))
+        (is (identical? schemas (mr/-schemas outer)))
+        (swap! registry* assoc :b (m/-string-schema))
+        (let [schemas' (mr/-schemas outer)]
+          (is (not (identical? schemas schemas')))
+          (is (= (conj (set (keys defaults)) :a :b) (set (keys schemas'))))
+          (is (identical? schemas' (mr/-schemas outer))))))
+
+    (testing "local registries of equal schemas share the scope"
+      (let [schema (m/schema [:schema {:registry {::a :int}} [:tuple [:ref ::a] [:ref ::a]]])
+            scopes (->> (m/children (m/deref schema))
+                        (map #(-> % m/options :registry mr/-schemas)))]
+        (is (= 2 (count scopes)))
+        (is (apply identical? scopes))
+        (is (identical? (first scopes)
+                        (-> schema m/deref m/children first m/options :registry mr/-schemas)))))))

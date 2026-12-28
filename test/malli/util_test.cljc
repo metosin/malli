@@ -704,6 +704,11 @@
       (is (= [{:salaisuus "turvassa"}
               {:salaisuus "vaarassa"}] @walked-properties)))))
 
+(deftest distinct-by-test
+  (is (= [nil false 1] (mu/distinct-by identity [nil nil false false 1 1])))
+  (is (= [{:k nil} {:k false} {:k 1}]
+         (mu/distinct-by :k [{:k nil} {:k nil} {:k false} {:k false} {:k 1} {:k 1}]))))
+
 (deftest subschemas-test
   (let [with-forms (partial map #(update % :schema m/form))
         fn '(constantly true)]

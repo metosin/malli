@@ -184,7 +184,10 @@
   "Returns a sequence of distinct (f x) values)"
   [f coll]
   (let [seen (atom #{})]
-    (filter (fn [x] (let [v (f x)] (when-not (@seen v) (swap! seen conj v)))) coll)))
+    (filter (fn [x] (let [v (f x)]
+                      (when-not (contains? @seen v)
+                        (swap! seen conj v)
+                        true))) coll)))
 
 (defn path->in
   "Returns a value path for a given Schema and schema path"

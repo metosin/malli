@@ -478,25 +478,25 @@
 ;; Inlined on Clojure, so that the drivers call the ArrayDeque methods directly
 (defn- empty-stack?
   #?@(:bb [] :clj [{:inline (fn [stack] `(.isEmpty ~(vary-meta stack assoc :tag `ArrayDeque)))}])
-  [#?(:clj ^ArrayDeque stack, :cljr ^ArrayDeque stack, :default stack)]
-  #?(:clj (.isEmpty stack)
-     :cljr (.isEmpty stack)
+  [stack]
+  #?(:clj (.isEmpty ^ArrayDeque stack)
+     :cljr (.isEmpty ^ArrayDeque stack)
      :cljs (zero? (alength stack))
      :default (empty? @stack)))
 
 (defn- push-stack!
   #?@(:bb [] :clj [{:inline (fn [stack x] `(.push ~(vary-meta stack assoc :tag `ArrayDeque) ~x))}])
-  [#?(:clj ^ArrayDeque stack, :cljr ^ArrayDeque stack, :default stack) x]
-  #?(:clj (.push stack x)
-     :cljr (.push stack x)
+  [stack x]
+  #?(:clj (.push ^ArrayDeque stack x)
+     :cljr (.push ^ArrayDeque stack x)
      :cljs (.push stack x)
      :default (vswap! stack conj x)))
 
 (defn- pop-stack!
   #?@(:bb [] :clj [{:inline (fn [stack] `(.pop ~(vary-meta stack assoc :tag `ArrayDeque)))}])
-  [#?(:clj ^ArrayDeque stack, :cljr ^ArrayDeque stack, :default stack)]
-  #?(:clj (.pop stack)
-     :cljr (.pop stack)
+  [stack]
+  #?(:clj (.pop ^ArrayDeque stack)
+     :cljr (.pop ^ArrayDeque stack)
      :cljs (.pop stack)
      :default (let [x (peek @stack)] (vswap! stack pop) x)))
 
@@ -554,7 +554,9 @@
           ;; Unfortunately `hash-combine` hashes its second argument on clj and neither argument on cljs:
           h #?(:bb   (-> (hash f) (hash-combine pos) (hash-combine regs))
                :clj (-> (.hashCode ^Object f) (Util/hashCombine (Murmur3/hashLong pos)) (Util/hashCombine (Util/hash regs)))
-               :default (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs))))]
+               :cljs (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs)))
+               :cljr (-> (hash f) (hash-combine (hash pos)) (hash-combine (hash regs)))
+               :default (hash [f pos regs]))]
       (loop [i (bit-and h max-index), collisions 0]
         (if-some [^Frame entry (aget values i)]
           (when-not (and (= (.-hash entry) h)

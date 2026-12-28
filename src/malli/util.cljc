@@ -181,7 +181,8 @@
      @state)))
 
 (defn distinct-by
-  "Returns a sequence of distinct (f x) values)"
+  "Returns a sequence of the elements of coll with distinct (f x) values,
+  keeping the first element for each value."
   [f coll]
   (let [seen (atom #{})]
     (filter (fn [x] (let [v (f x)]

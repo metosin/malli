@@ -707,7 +707,13 @@
 (deftest distinct-by-test
   (is (= [nil false 1] (mu/distinct-by identity [nil nil false false 1 1])))
   (is (= [{:k nil} {:k false} {:k 1}]
-         (mu/distinct-by :k [{:k nil} {:k nil} {:k false} {:k false} {:k 1} {:k 1}]))))
+         (mu/distinct-by :k [{:k nil} {:k nil} {:k false} {:k false} {:k 1} {:k 1}])))
+  (testing "elements missing the key are the same as elements with a nil value"
+    (is (= [{} {:k 1}] (mu/distinct-by :k [{} {:k nil} {:j 1} {:k 1}]))))
+  (testing "empty collections"
+    (is (= [{} []] (mu/distinct-by identity [{} {} [] []])))
+    (is (= [] (mu/distinct-by identity [])))
+    (is (= [] (mu/distinct-by identity nil)))))
 
 (deftest subschemas-test
   (let [with-forms (partial map #(update % :schema m/form))

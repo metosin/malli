@@ -751,7 +751,9 @@ For better DX, there is `malli.dev` namespace.
 (require '[malli.dev :as dev])
 ```
 
-It's main entry points is `dev/start!`, taking same options as `mi/instrument!`. It runs `mi/instrument!` and `mi/collect!` (for all loaded namespaces) once and starts watching the function registry for changes. Any change that matches the filters will cause automatic re-instrumentation for the functions. `dev/stop!` removes all instrumentation and stops watching the registry.
+The main entry point is `dev/start!`, taking the same options as `mi/instrument!`. It collects function schemas from all loaded namespaces with `mi/collect!`, instruments them with `mi/instrument!` and watches the function schema registry for changes. Any change that matches the filters will cause automatic re-instrumentation for the functions. `dev/stop!` removes all instrumentation and stops watching the registry.
+
+Redefining a function replaces its instrumented root without updating the function schema registry. For functions with metadata schemas, put `(mi/collect!)` at the end of the namespace so that reloading the namespace collects the schemas again and restores instrumentation. When re-evaluating a single `defn` in the REPL, call `mi/collect!` for that namespace afterward. For functions with schemas declared using `m/=>`, re-evaluate the schema registration as well as the `defn`; re-evaluating only the `defn` loses instrumentation.
 
 <!-- :test-doc-blocks/skip -->
 ```clojure

@@ -39,8 +39,10 @@
 (defn start!
   "Collects defn schemas from all loaded namespaces and starts instrumentation for
    a filtered set of function Vars (e.g. `defn`s). See [[malli.core/-instrument]]
-   for possible options. Re-instruments if the function schemas change. Also emits
-   clj-kondo type annotations."
+   for possible options. Re-instruments if the function schemas change. After
+   redefining a function, collect its metadata schema again or re-evaluate its
+   m/=> registration to restore instrumentation. Also emits clj-kondo type
+   annotations."
   ([] (start! {:report (pretty/reporter)}))
   ([options]
    (with-out-str (stop!))

@@ -447,6 +447,38 @@ In action:
 ;               :message "should be an integer"}]]}}
 ```
 
+## Distinguishing key and value errors in `:map-of`
+
+An invalid key and an invalid value can have the same data path (`:in`).
+For a top-level `:map-of` with simple child schemas, the schema path (`:path`)
+is `[0]` for the key and `[1]` for the value. Use `:wrap` to label each message.
+
+```clojure
+(require '[malli.core :as m]
+         '[malli.error :as me])
+
+(defn humanize-map-of [schema data]
+  (me/humanize (m/explain schema data)
+               {:wrap (fn [{:keys [path message]}]
+                        (case path
+                          [0] {:key message}
+                          [1] {:value message}
+                          message))}))
+
+(humanize-map-of [:map-of :string :int] {1 2})
+;; => {1 [{:key "should be a string"}]}
+
+(humanize-map-of [:map-of :int :string] {1 2})
+;; => {1 [{:value "should be a string"}]}
+
+(humanize-map-of [:map-of :string :string] {1 2})
+;; => {1 [{:key "should be a string"} {:value "should be a string"}]}
+```
+
+The fallback keeps the original message for errors on the map itself (`[]`).
+For a `:map-of` nested under `:settings` in a `:map`, match `[:settings 0]` and
+`[:settings 1]` instead.
+
 ## Dependent String Schemas
 
 A schema for a string made of two components `a` and `b` separated by a `/` where the schema of `b`

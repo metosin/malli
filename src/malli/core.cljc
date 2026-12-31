@@ -2409,7 +2409,18 @@
 
 (defn- regex-explainer [schema path] (re/explainer schema path (-regex-explainer schema path)))
 
-(defn- regex-parser [schema] (re/parser (-regex-parser schema)))
+(defn- regex-parser [schema]
+  (let [parse (re/parser (-regex-parser schema))]
+    ;; Only these operators build a vector for the input sequence.
+    ;; :alt and :? can return a child vector with its own metadata.
+    (case (type schema)
+      (:cat :* :+ :repeat)
+      (fn [x]
+        (let [v (parse x)]
+          (if-let [m (and (vector? v) (meta x))]
+            (with-meta v m)
+            v)))
+      parse)))
 
 (defn- regex-transformer [schema transformer method options]
   (let [this-transformer (-value-transformer transformer schema method options)

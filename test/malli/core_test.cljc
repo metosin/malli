@@ -3061,6 +3061,34 @@
       (is (m/schema? (via-ast :my-bigger-than-4)))
       (is (m/schema? (via-ast 'my/bigger-than-5))))))
 
+(deftest seqex-parser-metadata-test
+  (testing "a nested :and returns the parsed vector with its input metadata (#1015)"
+    (let [parse (m/parser [:and [:and [:cat :keyword [:+ :string]] vector?]
+                           [:fn #(:kw-id (meta %))]])
+          input (with-meta [:id "a" "b"] {:kw-id true})
+          parsed (parse input)]
+      (is (= [:id ["a" "b"]] parsed))
+      (is (= (meta input) (meta parsed)))
+      (is (nil? (meta (second parsed))))
+      (is (= ::m/invalid (parse [:id "a"])))
+      (is (= ::m/invalid (parse (with-meta [:id] {:kw-id true}))))))
+  (testing "both direct and backtracking parsers keep list metadata"
+    (let [input (with-meta '(1 2) {:source :outer})]
+      (doseq [schema [[:cat :int :int] [:* :int] [:+ :int] [:repeat :int]]]
+        (is (= (meta input) (meta (m/parse schema input)))))))
+  (testing "a child result keeps its own metadata even when parsing rebuilds it"
+    (doseq [op [:? :alt], attrs [nil {:source :inner}]]
+      (let [item (with-meta [1] attrs)
+            input (with-meta [item] {:source :outer})
+            parsed (m/parse [op [:schema [:cat [:+ :int]]]] input)]
+        (is (identical? item (m/parse [op :any] input)))
+        (is (= [[1]] parsed))
+        (is (= attrs (meta parsed))))))
+  (testing "scalar and tagged results are unchanged"
+    (let [input (with-meta [1] {:source :outer})]
+      (is (= 1 (m/parse [:alt :int] input)))
+      (is (nil? (meta (m/parse [:catn [:item :int]] input)))))))
+
 (deftest cat-catn-unparse-test
   (is (= ["1" 2 "3"] (m/unparse [:cat string? int? string?] ["1" 2 "3"])))
   (is (= ::m/invalid (m/unparse [:cat string? int? string?] [1 2 3])))

@@ -3976,6 +3976,7 @@ The following schemas and their respective types are provided:
 | `:time/local-date-time`  | 2020-01-01T12:00:00                                  | `LocalDateTime`                |
 | `:time/local-time`       | 12:00:00                                             | `LocalTime`                    |
 | `:time/offset-date-time` | 2022-12-18T06:00:25.840823567-06:00                  | `OffsetDateTime`               |
+| `:time/offset-date-time-string` | `"2025-10-31T14:28:00Z"`                      | `String`                       |
 | `:time/offset-time`      | 12:00:00+00:00                                       | `OffsetTime`                   |
 | `:time/zone-id`          | UTC                                                  | `ZoneId`                       |
 | `:time/zone-offset`      | +15:00                                               | `ZoneOffset`                   |
@@ -4015,9 +4016,26 @@ For more info see:
 
 https://github.com/js-joda/js-joda/tree/main/packages/timezone
 
+#### Offset date-time strings
+
+Use `:time/offset-date-time-string` to validate an ISO 8601 string and keep its original representation.
+The supported form is `YYYY-MM-DDTHH:MM:SS` followed by `Z` or an offset in `±HH:MM` form.
+Seconds may have one to nine fractional digits after a decimal point. The date and time must be valid,
+with seconds from 00 to 59 and an offset between `-18:00` and `+18:00`.
+
+```clojure
+(m/validate :time/offset-date-time-string "2024-02-29T12:34:56.7+05:30")
+;; => true
+
+(me/humanize (m/explain :time/offset-date-time-string "2025-10-31T14:28:Z"))
+;; => ["should be an ISO 8601 date-time string with seconds and an offset"]
+```
+
+Use `:time/offset-date-time` with the time transformer when you want an `OffsetDateTime` object.
+
 #### min/max
 
-Time schemas respect min/max predicates for their respective types:
+Time object schemas respect min/max predicates for their respective types:
 
 <!-- :test-doc-blocks/skip -->
 ```clojure

@@ -108,6 +108,19 @@
 (defn -zone-id-schema [] (m/-simple-schema {:type :time/zone-id :pred #(instance? ZoneId %) :type-properties {:error/message {:en "should be a zone id"}}}))
 (defn -zone-offset-schema [] (m/-simple-schema {:type :time/zone-offset :pred #(instance? ZoneOffset %) :type-properties {:min (. ZoneOffset -MIN) :max (. ZoneOffset -MAX), :error/message {:en "should be a zone offset"}}}))
 
+(defn -offset-date-time-string-schema []
+  (m/-simple-schema
+   {:type :time/offset-date-time-string
+    :pred (fn [s]
+            (and (string? s)
+                 ;; java.time and js-joda differ on short offsets such as +01.
+                 (some? (re-matches #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})" s))
+                 (try
+                   (. OffsetDateTime parse s)
+                   true
+                   (catch #?(:clj java.time.format.DateTimeParseException :cljs js/Error) _ false))))
+    :type-properties {:error/message {:en "should be an ISO 8601 date-time string with seconds and an offset"}}}))
+
 (defn schemas []
   {:time/zone-id (-zone-id-schema)
    :time/instant (-instant-schema)
@@ -115,6 +128,7 @@
    :time/period (-period-schema)
    :time/zoned-date-time (-zoned-date-time-schema)
    :time/offset-date-time (-offset-date-time-schema)
+   :time/offset-date-time-string (-offset-date-time-string-schema)
    :time/local-date (-local-date-schema)
    :time/local-time (-local-time-schema)
    :time/offset-time (-offset-time-schema)

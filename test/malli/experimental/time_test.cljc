@@ -144,6 +144,31 @@
     (t/is (m/validate :time/offset-date-time (. OffsetDateTime parse "2022-12-18T06:00:25.840823567-06:00") {:registry r}))
     (t/is (not (m/validate :time/offset-date-time "2022-12-18T12:00:25.840823567Z" {:registry r})))))
 
+(t/deftest offset-date-time-string-test
+  (let [schema (m/schema :time/offset-date-time-string {:registry r})]
+    (t/testing "valid strings keep their original representation"
+      (doseq [s ["2025-10-31T14:28:00Z"
+                 "2024-02-29T00:00:00.1+05:30"
+                 "2022-12-18T06:00:25.840823567-06:00"
+                 "2000-02-29T23:59:59+18:00"]]
+        (t/is (m/validate schema s))
+        (t/is (= s (m/parse schema s)))))
+    (t/testing "invalid dates, times, offsets and types"
+      (doseq [x ["2023-02-29T14:28:00Z"
+                 "2025-10-31T24:00:00Z"
+                 "2016-12-31T23:59:60Z"
+                 "2025-10-31T14:28Z"
+                 "2025-10-31T14:28:00.Z"
+                 "2025-10-31T14:28:00.1234567890Z"
+                 "2025-10-31T14:28:00"
+                 "2025-10-31T14:28:00+01"
+                 "2025-10-31T14:28:00+01:30:05"
+                 "2025-10-31T14:28:00-18:01"
+                 nil 42 (. OffsetDateTime parse "2025-10-31T14:28:00Z")]]
+        (t/is (false? (m/validate schema x)) (str x))))
+    (t/is (= ["should be an ISO 8601 date-time string with seconds and an offset"]
+             (me/humanize (m/explain schema "2025-10-31T14:28:Z"))))))
+
 (t/deftest humanize-test
   (let [humanize (fn [?schema value] (-> (m/explain ?schema value {:registry r}) (me/humanize)))]
     (t/testing "invalid type"
